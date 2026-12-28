@@ -1,0 +1,14 @@
+{
+  "format": "bugcheck texts 1",
+  "signals": {
+    "timer": {
+      "busy": {"what it does": "Is 1 while the timer is running.",
+               "how to fix it": "Compare it in every step: it must be 1 while the timer is running, and 0 after that.", "only while": "NOT CHECKED"},
+      "done": {"what it does": "The bell: is 1 for one step at the end."},
+      "count": {"what it does": "How many steps the timer has counted.",
+                "how to fix it": "The test only wants that it is not 0 at the end. It should compare it with 10.", "only while": "PARTLY CHECKED"}
+    }
+  },
+  "notes": ["This is our own small example. bugcheck did not write what each output does and how to fix the test. We added these texts. All results come from bugcheck.",
+            "bugcheck ran in a plain copy of its folder, without git. So it does not know the versions."]
+}

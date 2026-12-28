@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bugcheck live view</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts/board.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eceeed,#12181a);--panel:light-dark(#fff,#1a2224);--ink:light-dark(#20272a,#e8edec);--soft:light-dark(#56625f,#a3b0ad);--line:light-dark(#d5dbd9,#334043);--good:light-dark(#2f5d62,#9fc2bf);--goodbg:light-dark(#cfe0de,#274347);--bad:light-dark(#a3483d,#eaa396);--badbg:light-dark(#f3dcd7,#4b2b27);--wait:light-dark(#6d5a26,#d9c78e);--waitbg:light-dark(#ece4cb,#3f3920)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--good);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(370px,1fr);min-height:100%}
+#stage{position:sticky;top:0;height:100vh;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;background:radial-gradient(120% 90% at 45% 35%,light-dark(#f4f5f4,#2c3639),light-dark(#c3cbc8,#0c1011))}
+#view{position:relative;overflow:hidden;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+#view canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
+.tag{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;font-weight:600;font-size:14px;line-height:1;padding:7px 10px;border-radius:7px;background:var(--panel);box-shadow:0 3px 12px #0003;visibility:hidden}
+.tag.bad{background:#a3483d;color:#fff}.tag.good{background:#2f5d62;color:#fff}
+.chr{font:700 19px/1 "JetBrains Mono",ui-monospace,monospace;padding:7px 9px;background:#fbfcfb;color:#20272a}
+#cam{position:absolute;right:14px;top:14px;display:flex;gap:6px}
+#cam button{min-width:44px;height:44px;border:0;border-radius:9px;background:var(--panel);font-weight:600;padding:0 13px;box-shadow:0 2px 8px #0002,0 0 0 1px var(--line)}
+#cam button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+#wave{display:block;width:100%;height:196px;background:#101617}
+#panel{background:var(--panel);padding:clamp(18px,2vw,30px);display:flex;flex-direction:column;gap:15px}
+h1{font-size:clamp(25px,2.1vw,32px);line-height:1.08;font-weight:750;margin:0;letter-spacing:-.015em}
+#panel p{margin:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:10px;padding:4px;gap:4px}
+.seg button{border:0;background:none;border-radius:7px;min-height:44px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+#now{min-height:112px;border-radius:12px;padding:14px 18px;background:var(--bg);transition:background .25s}
+#now.bad{background:var(--badbg)}#now.good{background:var(--goodbg)}#now.wait{background:var(--waitbg)}
+#now h2{margin:0 0 3px;font-size:21px;line-height:1.2;font-weight:750}
+#now.bad h2{color:var(--bad)}#now.good h2{color:var(--good)}#now.wait h2{color:var(--wait)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button{min-height:44px;padding:0 17px;border-radius:9px;border:1.5px solid var(--line);background:none;font-weight:600}
+#all{background:var(--good);color:var(--panel);border-color:var(--good)}
+table{border-collapse:separate;border-spacing:5px;width:calc(100% + 10px);margin:0 -5px;table-layout:fixed}
+th{font-weight:600;text-align:start;font-size:15px;line-height:1.25}th:first-child{width:33%}
+thead th{font-size:14px;color:var(--soft);font-weight:500;text-align:center}thead th:first-child{text-align:start}
+tbody th small{display:block;font-size:13px;font-weight:400;color:var(--soft)}
+td{padding:0}
+td button{width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:8px;background:none;font-size:14px;font-weight:600;color:var(--soft);padding:2px}
+td button:hover{border-color:var(--ink)}
+td button.missed{background:var(--badbg);border-color:transparent;color:var(--bad)}
+td button.caught{background:var(--goodbg);border-color:transparent;color:var(--good)}
+td button.stuck{background:var(--waitbg);border-color:transparent;color:var(--wait)}
+td button.same{background:var(--bg);border-color:transparent}
+td button.on{border-color:var(--ink);box-shadow:0 0 0 1.5px var(--ink)}
+#sum{font-size:17px;font-weight:600}
+.note{font-size:14px;color:var(--soft)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#stage{height:56vh;height:56svh;min-height:380px;z-index:2}#wave{height:116px}.tag{font-size:13px;padding:5px 8px}#panel{padding:18px 16px 30px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<section id="stage">
+<div id="view" aria-label="3D circuit board. Letters go from the sender through the receiver chip to the test chip."><div id="cam"><button id="follow" aria-pressed="true">Follow</button><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button></div></div>
+<canvas id="wave" aria-label="Live signal lines of the receiver"></canvas>
+</section>
+<section id="panel">
+<h1>Does this test notice the bug?</h1>
+<div class="seg" role="group" aria-label="Which test"><button id="t0" aria-pressed="true">Project's own test</button><button id="t1" aria-pressed="false">Better test</button></div>
+<div id="now" aria-live="polite"><h2 id="head">Building the board</h2><p id="why">This takes a few seconds the first time.</p></div>
+<div class="row"><button id="all">Run all 15</button><button id="pause">Pause</button><button id="skip">Show all results</button></div>
+<table><thead><tr><th>Chip output</th><th>Flip</th><th>Stuck at 0</th><th>Stuck at 1</th></tr></thead><tbody id="grid"></tbody></table>
+<p id="sum"></p>
+<p class="note">The results are recorded from real simulations of a serial receiver, one planted bug at a time. Here the bug changes only the wire outside the chip. The board is a drawing that replays them with the word HELLO. The better test is our own.</p>
+</section>
+</main>
+<script>var exports = {};</script><script src="three/three-0.170.0.js"></script>
+<script type="module">
+// The circuit board: everything is drawn here in code, 1 unit = 1 mm.
+const T = exports;
+
+const Z = [-13, -8.5, -4, .5, 5];            // where the five output lines run
+const BX = 100, BZ = 62;                             // board size
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+function makeBoard(st, WORD) {
+  const small = Math.min(innerWidth, innerHeight) < 600;
+  const R = new T.WebGLRenderer({ antialias: true, alpha: true });
+  R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.12;
+  R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
+  let ratio = Math.min(small ? 2 : 1.75, devicePixelRatio); R.setPixelRatio(ratio);
+  st.prepend(R.domElement);
+  const S = new T.Scene(), cam = new T.PerspectiveCamera(27, 1, 5, 900);
+
+  // ---- studio light: soft boxes reflected in the metal
+  { const e = new T.Scene(), box = (c, i, w, h, x, y, z) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(i), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m) };
+    e.background = new T.Color(0x59615f);
+    box(0xffffff, 7, 9, 5, -3, 9, -3); box(0xfff3e2, 5, 3, 8, -11, 5, 3); box(0xe6f1ff, 3.4, 3, 9, 11, 4, -2); box(0xffffff, 2, 10, 1.4, 0, 3, -12); box(0xf4f1ea, .8, 26, 7, 0, 11, -11); box(0x1c2022, 1, 30, 30, 0, -9, 0);
+    const p = new T.PMREMGenerator(R); S.environment = p.fromScene(e, .035).texture; p.dispose(); S.environmentIntensity = .72 }
+  const sun = new T.DirectionalLight(0xfff6ea, 2.7); sun.position.set(-48, 88, -30); sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(small ? 2048 : 4096); Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 48, bottom: -48, near: 10, far: 220 }); sun.shadow.radius = 5; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; S.add(sun);
+
+  // ---- materials
+  const M = (color, roughness, metalness = 0, o = {}) => new T.MeshStandardMaterial({ color, roughness, metalness, ...o });
+  const noise = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), d = x.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 1] = d.data[i + 2] = 110 + rnd() * 60; d.data[i + 3] = 255 } x.putImageData(d, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(.12, .12); return t })();
+  const m = { mold: M(0x1a1b1d, .68, 0, { bumpMap: noise, bumpScale: .5 }), tin: M(0xc9ccce, .28, 1), steel: M(0xd2d4d5, .24, 1), gold: M(0xf0c878, .34, 1), black: M(0x121314, .5), ceramic: M(0xe9e6df, .55), tan: M(0x9b7a58, .5), tan2: M(0x77716a, .5), fr4: M(0x6d6a45, .8), white: M(0xefeee9, .5), ferrite: M(0x4b4d50, .75) };
+  const add = (g, mt, x = 0, y = 0, z = 0, p = S) => { const o = new T.Mesh(g, mt); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; p.add(o); return o };
+  const rr = (w, h, r, C = T.Shape) => { const s = new C(), a = w / 2, b = h / 2; s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.absarc(a - r, -b + r, r, -Math.PI / 2, 0); s.lineTo(a, b - r); s.absarc(a - r, b - r, r, 0, Math.PI / 2); s.lineTo(-a + r, b); s.absarc(-a + r, b - r, r, Math.PI / 2, Math.PI); s.lineTo(-a, -b + r); s.absarc(-a + r, -b + r, r, Math.PI, Math.PI * 1.5); return s };
+  const slab = (w, h, d, r = .2, b = .12) => { const g = new T.ExtrudeGeometry(rr(w - 2 * b, d - 2 * b, r), { depth: h - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 2, curveSegments: 5 }); g.rotateX(-Math.PI / 2); g.translate(0, b, 0); return g };
+  const inst = (g, mt, list) => { const o = new T.InstancedMesh(g, mt, list.length), d = new T.Object3D(); list.forEach(([x, y, z, ry = 0, s], i) => { d.position.set(x, y, z); d.rotation.set(0, ry, 0); d.scale.set(...(s || [1, 1, 1])); d.updateMatrix(); o.setMatrixAt(i, d.matrix) }); o.castShadow = o.receiveShadow = true; S.add(o); return o };
+  const print = (w, d, px, draw) => { const c = document.createElement('canvas'); c.width = w * px; c.height = d * px; const x = c.getContext('2d'); x.scale(px, px); draw(x); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t };
+  const lay = (w, d, tex, x, y, z, o = {}) => { const p = add(new T.PlaneGeometry(w, d).rotateX(-Math.PI / 2), M(0xffffff, .62, 0, { map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, ...o }), x, y, z); p.castShadow = false; return p };
+
+  // ---- what stands on the board: pads, outlines and printed names go into the board picture
+  const pads = [], silk = [], text = [], shade = [], blocks = [], pins = [];
+  const pad = (x, z, w, h, tin = 1, round = .15) => { const p = { x, z, w, h, tin, round }; pads.push(p); return p };
+  const block = (x, z, w, d) => blocks.push([x, z, w, d]);
+  const leadG = (() => { const s = new T.Shape(); [[-.15, 1.02], [.42, 1.02], [.62, .92], [.78, .28], [.92, .17], [1.62, .17], [1.62, .02], [.82, .02], [.64, .14], [.46, .8], [.36, .86], [-.15, .86]].forEach((p, i) => s[i ? 'lineTo' : 'moveTo'](...p)); const g = new T.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); g.translate(0, 0, -.5); return g })();
+  const leads = [];
+  function ic({ x, z, w, d, h = 1.7, L = 0, Rr = 0, F = 0, B = 0, pitch, ref, lines, size = 1.3 }) {
+    add(slab(w, h, d, .18, .16), m.mold, x, .18, z);
+    lay(w - .5, d - .5, print(w - .5, d - .5, 48, c => { c.textAlign = 'center'; c.fillStyle = '#9ea1a1'; lines.forEach((l, i) => { c.font = `600 ${size * (i ? .72 : 1)}px Archivo, Arial, sans-serif`; c.fillText(l, (w - .5) / 2, (d - .5) / 2 + (i - (lines.length - 1) / 2) * size * 1.25 + size * .35) }); c.beginPath(); c.arc(.85, d - 1.35, .34, 0, 7); c.fillStyle = '#0e0f10'; c.fill() }), x, h + .185, z);
+    const side = (n, f) => [...Array(n)].map((_, i) => { const o = (i - (n - 1) / 2) * pitch, [px, pz, ry] = f(o); leads.push([px, 0, pz, ry, [1, 1, pitch * .46]]); const c = Math.round(Math.cos(ry)), s = -Math.round(Math.sin(ry)), cx = px + c * 1.2, cz = pz + s * 1.2; pad(cx, cz, c ? 1.5 : pitch * .6, c ? pitch * .6 : 1.5, 1, .08); const p = { x: cx + c * .4, z: cz + s * .4, dx: c, dz: s }; pins.push(p); return p });
+    const out = { R: side(Rr, o => [x + w / 2, z + o, 0]), L: side(L, o => [x - w / 2, z + o, Math.PI]), F: side(F, o => [x + o, z + d / 2, -Math.PI / 2]), B: side(B, o => [x + o, z - d / 2, Math.PI / 2]) };
+    block(x, z, w + .6, d + .6); shade.push([x, z, w + 1.6, d + 1.6, 1]); text.push([ref, x - w / 2 - .4, z - d / 2 - 2.3, 1.25]); return out;
+  }
+  const U1 = ic({ x: -31, z: -4, w: 4.4, d: 10.4, L: 8, Rr: 8, pitch: 1.27, ref: 'U1', lines: ['SENDER'], size: .98 });
+  const U2 = ic({ x: -6, z: -4, w: 12, d: 12, L: 12, Rr: 12, F: 12, B: 12, pitch: .8, ref: 'U2', lines: ['RECEIVER', 'UART-RX', 'under test'], size: 1.75 });
+  const U3 = ic({ x: 33, z: -4, w: 10, d: 10, L: 10, Rr: 10, F: 10, B: 10, pitch: .8, ref: 'U3', lines: ['TEST', 'checker'], size: 1.9 });
+  ic({ x: 26, z: -23, w: 5, d: 4, F: 4, B: 4, pitch: 1.27, ref: 'U4', lines: ['FLASH'], size: .95 });
+  ic({ x: -33, z: -21, w: 5, d: 4, F: 4, B: 4, pitch: 1.27, ref: 'U5', lines: ['PWR'], size: 1.05 });
+
+  // small parts
+  const rs = [], cs = [], cs2 = [], ends = [];
+  const part = (kind, x, z, v, ref) => { (kind === 'R' ? rs : kind === 'C' ? cs : cs2).push([x, .02, z, v ? Math.PI / 2 : 0]); const h = kind === 'R' ? .5 : .95;
+    for (const s of [-1, 1]) { ends.push([x + (v ? 0 : s * .84), .02, z + (v ? s * .84 : 0), v ? Math.PI / 2 : 0, [1, h, 1]]); const p = pad(x + (v ? 0 : s * 1.12), z + (v ? s * 1.12 : 0), v ? 1.35 : 1.05, v ? 1.05 : 1.35); pins.push({ x: p.x, z: p.z, small: 1 }) }
+    block(x, z, v ? 1.6 : 3.4, v ? 3.4 : 1.6); shade.push([x, z, v ? 1.9 : 2.9, v ? 2.9 : 1.9, .6]); if (ref) text.push([ref, x + (v ? 1.05 : -1.2), z + (v ? .4 : -1.05), .95]) };
+  let nr = 1, nc = 1; const Rp = (x, z, v) => part('R', x, z, v, 'R' + nr++), Cp = (x, z, v, k = 'C') => part(k, x, z, v, 'C' + nc++);
+  [[-13.5, -15.5, 1], [-9, -15.8, 0], [-3, -15.8, 0], [2.6, -16.4, 1], [-14.5, 6.6, 1], [-10, 7.6, 0], [-4, 7.6, 0], [1.6, 8.6, 1]].forEach(a => Cp(...a));
+  [[25.5, -14, 0], [41.8, -12.6, 1], [42.8, 4.6, 1], [37, -14.2, 0], [-24, -13.5, 1], [-38.5, 6, 1], [-26.5, 6.5, 0]].forEach(a => Cp(...a, 'D'));
+  [[-20, 6, 1], [-17.2, 10.5, 1], [-39.5, -12, 1], [-36, 5.5, 1], [13, -20.5, 0], [18, -20.5, 0], [13, -23.5, 0], [18, -23.5, 0], [36, -20, 1], [39.5, -20, 1], [43, -20, 1], [-5, 14.6, 0], [2, 14.6, 0], [11, 12.4, 1], [14, 12.4, 1], [-22, -26, 0], [-27, -13.5, 1]].forEach(a => Rp(...a));
+  // one lamp and its resistor on every output line
+  const ledM = Z.map(() => new T.MeshPhysicalMaterial({ color: 0xf2efe4, roughness: .3, transmission: 0, clearcoat: .6, emissive: 0xffb347, emissiveIntensity: 0 }));
+  const LX = 14.2;
+  Z.forEach((z, i) => { const zz = z - 1.75; add(slab(1.2, .55, 1.2, .1, .08), m.white, LX, .02, zz); add(new T.SphereGeometry(.52, 20, 10, 0, 7, 0, Math.PI / 2).scale(1, .75, 1), ledM[i], LX, .5, zz); for (const s of [-1, 1]) { ends.push([LX + s * .84, .02, zz, 0, [1, .5, 1]]); pad(LX + s * 1.12, zz, 1.05, 1.3) } shade.push([LX, zz, 2.9, 1.9, .6]); block(LX, zz, 3.4, 1.8) });
+  const resTop = print(1.3, 1.25, 90, c => { c.fillStyle = '#17181a'; c.fillRect(0, 0, 1.3, 1.25); c.fillStyle = '#e4e4df'; c.font = '600 .62px Archivo, Arial'; c.textAlign = 'center'; c.fillText('472', .65, .84) });
+  const jmpTop = print(1.3, 1.25, 90, c => { c.fillStyle = '#17181a'; c.fillRect(0, 0, 1.3, 1.25); c.fillStyle = '#e4e4df'; c.font = '600 .8px Archivo, Arial'; c.textAlign = 'center'; c.fillText('0', .65, .9) });
+  const resG = new T.BoxGeometry(1.32, .5, 1.25).translate(0, .25, 0), resM = t => [m.ceramic, m.ceramic, M(0xffffff, .45, 0, { map: t }), m.ceramic, m.ceramic, m.ceramic];
+  inst(resG, resM(resTop), rs); inst(new T.BoxGeometry(1.32, .92, 1.23).translate(0, .46, 0), m.tan, cs); inst(new T.BoxGeometry(1.32, .92, 1.23).translate(0, .46, 0), m.tan2, cs2);
+  inst(slab(.44, 1, 1.29, .06, .05), m.tin, ends); inst(leadG, m.tin, leads);
+
+  // test pads on every line, and the open gap on the three lines that nobody connected
+  const TX = 18.2, GX = 22.4; Z.forEach((z, i) => { pad(TX, z, 1.9, 1.9, 0, .95); if (i > 1) pad(GX, z, 1.3, 1.6, 0, .3); });
+  const jumps = Z.map((z, i) => { const g = new T.Group(); S.add(g); if (i > 1) { const a = add(resG, resM(jmpTop), 0, 0, 0, g); a.scale.x = 2.1; for (const s of [-1, 1]) add(slab(.55, .52, 1.3, .06, .05), m.tin, s * 1.62, 0, 0, g) } g.position.set((TX + GX) / 2 + .1, .03, z); return g });
+
+  // big parts
+  { const c = new T.Group(); S.add(c); c.position.set(-46.6, 1.72, 13); const s = rr(9, 3.2, 1.5); s.holes.push(rr(8.3, 2.55, 1.22, T.Path)); add(new T.ExtrudeGeometry(s, { depth: 7.4, bevelEnabled: true, bevelSize: .06, bevelThickness: .06, bevelSegments: 2, curveSegments: 14 }).rotateY(-Math.PI / 2).translate(3.4, 0, 0), m.steel, 0, 0, 0, c); add(new T.BoxGeometry(6, .7, 6.6), m.black, .3, 0, 0, c); add(new T.BoxGeometry(.3, 2.6, 8), m.black, 3, 0, 0, c); block(-46, 13, 9, 10.5); shade.push([-46.6, 13, 9.4, 10.6, 1]); text.push(['J1 USB', -41.2, 18.6, 1.25]); for (let i = 0; i < 8; i++) { const p = pad(-42, 13 + (i - 3.5) * .8, 1.3, .45); pins.push({ x: p.x + .5, z: p.z }) } }
+  const canTop = print(6, 6, 40, c => { c.fillStyle = '#c4c7c8'; c.fillRect(0, 0, 6, 6); c.fillStyle = '#17181a'; c.beginPath(); c.arc(3, 3, 3, 2.2, 4.1); c.fill(); c.font = '600 .95px Archivo, Arial'; c.textAlign = 'center'; c.fillText('100', 3.6, 2.9); c.fillText('16V', 3.6, 4) });
+  for (const [x, z, r] of [[-31, 22, 'C31'], [-22.6, 22, 'C32']]) { add(slab(6.7, 1.1, 6.7, .7, .1), m.black, x, .02, z); const p = [[0, 5.9], [2.7, 5.9], [2.95, 5.65], [2.95, 2.2], [2.72, 2], [2.72, 1.7], [2.95, 1.5], [2.95, 1]].map(a => new T.Vector2(...a)); add(new T.LatheGeometry(p.reverse(), 48), M(0xc9cccd, .3, 1, { side: T.DoubleSide }), x, 0, z); add(new T.CircleGeometry(2.7, 48).rotateX(-Math.PI / 2), M(0xffffff, .42, .5, { map: canTop }), x, 5.915, z); block(x, z, 7.4, 7.4); shade.push([x, z, 7.6, 7.6, 1]); text.push([r, x - 3.2, z - 3.9, 1.2]); for (const s of [-1, 1]) { const q = pad(x + s * 3, z, 2.2, 1.5); pins.push({ x: q.x + s * .8, z: q.z }) } }
+  { const x = -19.5, z = -18.5; add(new T.ExtrudeGeometry(rr(11, 4.6, 2.25), { depth: 3.1, bevelEnabled: true, bevelSize: .16, bevelThickness: .3, bevelSegments: 4, curveSegments: 16 }).rotateX(-Math.PI / 2), m.steel, x, .5, z); add(new T.ExtrudeGeometry(rr(11.7, 5.2, 2.5), { depth: .4, bevelEnabled: false, curveSegments: 16 }).rotateX(-Math.PI / 2), m.steel, x, .1, z); lay(9, 3, print(9, 3, 40, c => { c.fillStyle = '#3c3f41'; c.font = '600 1.5px Archivo, Arial'; c.textAlign = 'center'; c.fillText('16.000', 4.5, 2.05) }), x, 3.92, z, { roughness: .4 }); block(x, z, 12.4, 6); shade.push([x, z, 13, 6.6, 1]); text.push(['Y1', x - 5.6, z - 3.4, 1.2]) }
+  { add(slab(7, 3, 7, .6, .25), m.ferrite, -39.5, .02, 0 - 25.2 + 3.6); lay(6, 6, print(6, 6, 30, c => { c.fillStyle = '#c8cacb'; c.font = '600 1.9px Archivo, Arial'; c.textAlign = 'center'; c.fillText('4R7', 3, 3.7) }), -39.5, 3.03, -21.6); block(-39.5, -21.6, 7.4, 7.4); shade.push([-39.5, -21.6, 8.2, 8.2, 1]) }
+  for (const [x, r] of [[-7, 'SW1 RESET'], [4.5, 'SW2 RUN']]) { const z = 23; add(slab(6.2, 1.9, 6.2, .4, .1), m.black, x, .02, z); add(slab(6, .3, 6, .5, .05), m.steel, x, 1.9, z); add(new T.CylinderGeometry(1.7, 1.75, 1.5, 32), m.black, x, 2.9, z); for (const a of [-2.2, 2.2]) for (const b of [-2.2, 2.2]) add(new T.CylinderGeometry(.42, .42, .16, 16), m.steel, x + a, 2.24, z + b); for (const a of [-1, 1]) for (const b of [-2.2, 2.2]) { pad(x + a * 3.7, z + b, 1.5, 1.2); pins.push({ x: x + a * 4.2, z: z + b }) } block(x, z, 7, 7); shade.push([x, z, 7.6, 7.6, 1]); text.push([r, x - 3, z - 3.8, 1.15]) }
+  { const l = [], b = [], n = 10; for (let i = 0; i < n; i++) for (const r of [0, 1]) { const x = -11.4 + i * 2.54, z = -25.4 - r * 2.54; l.push([x, 0, z]); b.push([x, .02, z]); pad(x, z, 1.75, 1.75, 0, i || r ? .87 : .1); if (!r) pins.push({ x, z: z + .7 }) } inst(new T.BoxGeometry(.64, 8.6, .64).translate(0, 4.3, 0), m.gold, l); inst(slab(2.5, 2.4, 2.5, .3, .22), m.black, b); block(-11.4 + 11.4, -26.7, 26.6, 5.4); shade.push([0, -26.7, 26.8, 6.4, 1]); text.push(['J2 GPIO', 15, -25, 1.25]) }
+  // the little screen shows what the test really knows
+  const SX = 32, SZ = 18.4, SW = 31, SD = 18.5; add(slab(SW, 1.5, SD, .5, .1), m.black, SX, .3, SZ);
+  const oc = document.createElement('canvas'); oc.width = 640; oc.height = 360; const ox = oc.getContext('2d'), ot = new T.CanvasTexture(oc); ot.colorSpace = T.SRGBColorSpace; ot.anisotropy = 8;
+  { const g = add(new T.PlaneGeometry(SW - .8, SD - .8).rotateX(-Math.PI / 2), new T.MeshPhysicalMaterial({ color: 0x07090a, roughness: .4, envMapIntensity: .22, specularIntensity: .3, emissive: 0xffffff, emissiveMap: ot, emissiveIntensity: 1.3 }), SX, 1.83, SZ); g.castShadow = false; block(SX, SZ, SW + .8, SD + .8); shade.push([SX, SZ, SW + 1.4, SD + 1.4, 1]); text.push(['DS1 WHAT THE TEST SEES', SX - SW / 2, SZ - SD / 2 - 1.5, 1.25]) }
+
+  // ---- the copper: main lines by hand, all others by a small auto-router
+  const G = .5, gw = BX / G, gh = BZ / G, occ = new Uint8Array(gw * gh), id = (x, z) => Math.round((z + BZ / 2) / G) * gw + Math.round((x + BX / 2) / G);
+  const mark = (x, z, w, d, v = 1) => { for (let a = Math.floor((x - w / 2 + BX / 2) / G); a <= (x + w / 2 + BX / 2) / G; a++) for (let b = Math.floor((z - d / 2 + BZ / 2) / G); b <= (z + d / 2 + BZ / 2) / G; b++) if (a >= 0 && b >= 0 && a < gw && b < gh) occ[b * gw + a] = v };
+  mark(0, -31, 100, 2.4); mark(0, 31, 100, 2.4); mark(-50, 0, 2.4, 62); mark(50, 0, 2.4, 62); for (const x of [-46, 46]) for (const z of [-27, 27]) mark(x, z, 8, 8);
+  blocks.forEach(b => mark(...b)); pads.forEach(p => mark(p.x, p.z, p.w + .5, p.h + .5));
+  const traces = [], fat = (pts, w) => { traces.push([pts, w]); for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .4); for (let k = 0; k <= n; k++) mark(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, 1.3, 1.3) } };
+  const fan = (x0, z0, x1, z1, up) => { const d = Math.abs(z1 - z0); return up ? [[x0, z0], [x1 - d, z0], [x1, z1]] : [[x0, z0], [x0 + d, z1], [x1, z1]] };
+  const pinA = [0, 3, 5, 8, 11].map(i => U2.R[i]), pinB = [0, 2, 4, 7, 9].map(i => U3.L[i]);
+  const rxd = [[U1.R[3].x, U1.R[3].z], [-23.5, U1.R[3].z], [-21.4, U1.R[3].z + 2.1], [-17.3, U1.R[3].z + 2.1], [-15.03, U2.L[5].z], [U2.L[5].x, U2.L[5].z]];
+  const outs = Z.map((z, i) => { const a = pinA[i], b = pinB[i], d = Math.abs(b.z - z); return [[a.x, a.z], [a.x + .5, a.z], [a.x + .5 + Math.abs(z - a.z), z], [b.x - .4 - d, z], [b.x - .4, b.z], [b.x, b.z]] });
+  fat(rxd, .34); outs.forEach((o, i) => { if (i < 2) fat(o, .34); else { fat([...o.slice(0, 3), [TX, Z[i]]], .34); fat([[GX, Z[i]], ...o.slice(3)], .34) } fat([[LX - 1.1, Z[i] - 1.75], [LX - 1.1, Z[i]]], .3) });
+  const nets = [], D = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  function route(a, b) {
+    const s = id(a.x, a.z), e = id(b.x, b.z), ex = e % gw, ez = e / gw | 0, cost = new Float32Array(gw * gh).fill(1e9), from = new Int32Array(gw * gh).fill(-1), dir = new Int8Array(gw * gh).fill(-1), heap = [[0, s]]; cost[s] = 0;
+    const push = v => { let i = heap.push(v) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break;[heap[p], heap[i]] = [heap[i], heap[p]]; i = p } }, pop = () => { const r = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (; ;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break;[heap[c], heap[i]] = [heap[i], heap[c]]; i = c } } return r };
+    const near = (n, q) => Math.abs(n % gw - q % gw) < 4 && Math.abs((n / gw | 0) - (q / gw | 0)) < 4;
+    let steps = 0; while (heap.length && steps++ < 9000) { const [, n] = pop(); if (n === e) { const p = []; let k = n; while (k >= 0) { p.push([(k % gw) * G - BX / 2, (k / gw | 0) * G - BZ / 2]); k = from[k] } p.reverse(); const q = [p[0]]; for (let i = 1; i < p.length - 1; i++) if (Math.abs((p[i][0] - p[i - 1][0]) - (p[i + 1][0] - p[i][0])) + Math.abs((p[i][1] - p[i - 1][1]) - (p[i + 1][1] - p[i][1])) > .01) q.push(p[i]); q.push(p.at(-1)); return q }
+      const x = n % gw, z = n / gw | 0; for (let d = 0; d < 8; d++) { const a2 = x + D[d][0], b2 = z + D[d][1]; if (a2 < 1 || b2 < 1 || a2 >= gw - 1 || b2 >= gh - 1) continue; const k = b2 * gw + a2; if (occ[k] && !(near(k, s) && cost[n] < 3.2) && !near(k, e)) continue; let t = dir[n] < 0 ? 0 : Math.abs(d - dir[n]); t = Math.min(t, 8 - t); if (t > 2) continue; const c = cost[n] + (d & 1 ? 1.41 : 1) + t * 1.3; if (c < cost[k]) { cost[k] = c; from[k] = n; dir[k] = d; push([c + Math.max(Math.abs(a2 - ex), Math.abs(b2 - ez)), k]) } } }
+  }
+  const used = new Set([...pinA, ...pinB, U1.R[3], U2.L[5]]), free = pins.filter(p => !used.has(p)), vias = [];
+  for (const p of free) if (p.dx !== undefined) { /* leave room in front of every leg */ }
+  free.sort(() => rnd() - .5); const done = new Set();
+  for (const a of free) { if (done.has(a)) continue; const c = free.filter(b => b !== a && !done.has(b)).map(b => [Math.hypot(a.x - b.x, a.z - b.z) + rnd() * 9, b]).filter(q => q[0] > 6 && q[0] < 34).sort((x, y) => x[0] - y[0]).slice(0, 3); let ok = 0; for (const [, b] of c) { const r = route(a, b); if (r) { r[0] = [a.x, a.z]; r[r.length - 1] = [b.x, b.z]; fat(r, a.small || b.small ? .3 : .24); done.add(a); done.add(b); ok = 1; break } }
+    if (!ok && a.dx !== undefined) { const vx = a.x + a.dx * 1.5, vz = a.z + a.dz * 1.5; if (!occ[id(vx, vz)]) { fat([[a.x, a.z], [vx, vz]], .24); vias.push([vx, vz]) } } }
+  for (let x = -47; x < 48; x += 2.7) for (let z = -28; z < 29; z += 2.7) { const a = x + rnd() * .9, b = z + rnd() * .9; if (![0, 1, -1].some(k => occ[id(a, b) + k] || occ[id(a, b) + k * gw])) vias.push([a, b]) }
+
+  // ---- paint the board picture
+  const px = small ? 26 : 40, can = (p = px) => { const c = document.createElement('canvas'); c.width = BX * p; c.height = BZ * p; const x = c.getContext('2d'); x.scale(p, p); x.translate(BX / 2, BZ / 2); x.lineCap = x.lineJoin = 'round'; return [c, x] };
+  const [cA, A] = can(), [cB, B] = can(small ? 20 : 30), [cO, O] = can(small ? 20 : 30), [cS, Sh] = can(10);
+  const line = (c, pts, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); pts.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](...p)); c.stroke() };
+  const boxr = (c, p, g, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(p.x - p.w / 2 - g, p.z - p.h / 2 - g, p.w + 2 * g, p.h + 2 * g, p.round + (g > 0 ? g * .6 : 0)); c.fill() }, dot = (c, x, z, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, z, r, 0, 7); c.fill() };
+  A.fillStyle = '#0f3f38'; A.fillRect(-50, -31, 100, 62); B.fillStyle = '#c8c8c8'; B.fillRect(-50, -31, 100, 62); O.fillStyle = 'rgb(255,92,0)'; O.fillRect(-50, -31, 100, 62);
+  for (const [p, w] of traces) { line(A, p, w + .52, '#08241f'); line(B, p, w + .52, '#303030') } pads.forEach(p => { boxr(A, p, .24, '#08241f'); boxr(B, p, .24, '#303030') });
+  for (const [p, w] of traces) { line(A, p, w, '#175248'); line(B, p, w, '#d8d8d8') }
+  vias.forEach(([x, z]) => { dot(A, x, z, .36, '#1a5a4f'); dot(A, x, z, .15, '#071d19'); dot(B, x, z, .36, '#f0f0f0'); dot(B, x, z, .15, '#404040') });
+  const pt = p => { boxr(A, p, 0, p.tin ? '#c6c9ca' : '#f0c572'); boxr(B, p, 0, '#ffffff'); boxr(O, p, 0, p.tin ? 'rgb(255,84,255)' : 'rgb(255,112,255)') }; pads.forEach(pt);
+  for (const x of [-46, 46]) for (const z of [-27, 27]) { dot(A, x, z, 3.3, '#08241f'); dot(A, x, z, 3, '#f0c572'); dot(O, x, z, 3, 'rgb(255,112,255)') }
+  for (const [x, z] of [[-41, 28], [41, -28], [47, 14]]) { dot(A, x, z, 1.1, '#08241f'); dot(A, x, z, .5, '#f0c572'); dot(O, x, z, .5, 'rgb(255,112,255)') }
+  const ink = (f) => { f(A, '#e8ebe6'); f(O, 'rgb(255,190,0)') };
+  blocks.forEach(([x, z, w, d], i) => { if (w > 4 || d > 4) ink((c, col) => { c.strokeStyle = col; c.lineWidth = .16; const a = w / 2 + .15, b = d / 2 + .15, k = Math.min(1.6, a * .5); for (const s of [-1, 1]) for (const t of [-1, 1]) { c.beginPath(); c.moveTo(x + s * a, z + t * (b - k)); c.lineTo(x + s * a, z + t * b); c.lineTo(x + s * (a - k), z + t * b); c.stroke() } }) });
+  text.forEach(([s, x, z, h]) => ink((c, col) => { c.fillStyle = col; c.font = `600 ${h}px Archivo, Arial, sans-serif`; c.fillText(s, x, z) }));
+  ['DATA', 'VALID', 'BUSY', 'LOST', 'BAD BYTE'].forEach((s, i) => ink((c, col) => { c.fillStyle = col; c.font = '650 1.35px Archivo, Arial, sans-serif'; c.fillText(s, 16.6, Z[i] - 1.35) }));
+  ink((c, col) => { c.fillStyle = col; c.font = '750 3.1px Archivo, Arial, sans-serif'; c.fillText('bugcheck', -17, 28.4); c.font = '500 1.25px Archivo, Arial, sans-serif'; c.fillText('demo board, rev 0.1', -2.4, 28.35) });
+  Sh.fillStyle = '#fff'; Sh.fillRect(-50, -31, 100, 62); shade.forEach(([x, z, w, d, k]) => { Sh.save(); Sh.shadowColor = `rgba(0,0,0,${k})`; Sh.shadowBlur = (k > .8 ? 2.1 : 1.1) * 10; Sh.shadowOffsetX = 4000; Sh.fillStyle = '#000'; Sh.fillRect(x - w / 2 - 400, z - d / 2, w, d); Sh.restore() });
+  const tx = (c, srgb) => { const t = new T.CanvasTexture(c); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = R.capabilities.getMaxAnisotropy(); return t }, orm = tx(cO), ao = tx(cS);
+  const shape = () => { const s = rr(BX, BZ, 3.2); for (const x of [-46, 46]) for (const z of [-27, 27]) { const h = new T.Path(); h.absarc(x, z, 1.6, 0, Math.PI * 2, true); s.holes.push(h) } return s };
+  { const g = new T.ShapeGeometry(shape(), 24), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, (p.getX(i) + BX / 2) / BX, (p.getY(i) + BZ / 2) / BZ); g.rotateX(-Math.PI / 2);
+    const o = add(g, new T.MeshPhysicalMaterial({ map: tx(cA, 1), bumpMap: tx(cB), bumpScale: 1.4, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, aoMap: ao, aoMapIntensity: 1.15, envMapIntensity: .8, clearcoat: .08, clearcoatRoughness: .4 })); o.castShadow = false;
+    add(new T.ExtrudeGeometry(shape(), { depth: 1.58, bevelEnabled: false, curveSegments: 24 }).rotateX(-Math.PI / 2), m.fr4, 0, -1.6, 0) }
+  { const g = add(new T.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: .3 }), 0, -7, 0); g.castShadow = false; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.shadowColor = 'rgba(0,0,0,.75)'; x.shadowBlur = 38; x.shadowOffsetX = 1000; x.fillRect(-1000 + 62, 88, 132, 80); const b = new T.Mesh(new T.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, opacity: .8 })); b.position.y = -6.9; S.add(b); for (const x of [-46, 46]) for (const z of [-27, 27]) { add(new T.CylinderGeometry(2.4, 2.4, 5.3, 6), m.gold, x, -4.3, z); add(new T.CylinderGeometry(2.5, 2.7, .9, 32), m.steel, x, .5, z); add(new T.BoxGeometry(3.4, .5, .55), m.black, x, .85, z).rotation.y = x * z } }
+
+  // ---- light running along the copper
+  const path = pts => { const l = [0]; for (let i = 1; i < pts.length; i++) l.push(l[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, l, len: l.at(-1), at(d) { d = Math.max(0, Math.min(this.len, d)); let i = 1; while (i < l.length - 1 && l[i] < d) i++; const k = (d - l[i - 1]) / (l[i] - l[i - 1]); return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k] } } };
+  const glow = (p, y = .07) => { const v = [], c = [], ix = [], n = Math.ceil(p.len / .25), w = 1.15; for (let i = 0; i <= n; i++) { const d = p.len * i / n, a = p.at(d - .3), b = p.at(d + .3), q = p.at(d), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L; for (const s of [-1, 1]) { v.push(q[0] + nx * w * s, y, q[1] + nz * w * s); c.push(d, s) } if (i) { const k = i * 2; ix.push(k - 2, k - 1, k, k - 1, k + 1, k) } }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.setAttribute('c', new T.Float32BufferAttribute(c, 2)); g.setIndex(ix);
+    const u = { mode: { value: 0 }, bits: { value: 0 }, head: { value: -99 }, lv: { value: 0 }, bug: { value: 999 }, end: { value: 999 }, col: { value: new T.Color(0xffc978) }, bad: { value: new T.Color(0xff5a43) } };
+    const o = new T.Mesh(g, new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, vertexShader: 'attribute vec2 c;varying vec2 q;void main(){q=c;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'varying vec2 q;uniform int mode,bits;uniform float head,lv,bug,end;uniform vec3 col,bad;void main(){float a=abs(q.y);float core=smoothstep(.2,.1,a);float halo=pow(max(0.,1.-a),2.6)*.5;float k=0.;if(mode==1){float p=(head-q.x)/1.35;if(p>=0.&&p<10.){int b=(bits>>int(p))&1;float f=fract(p);k=(b==1?1.:.16)*smoothstep(0.,.12,f)*smoothstep(1.,.88,f);}}else{float d=q.x-head;k=max(exp(-d*d*.22)*1.2,q.x>bug?lv:0.);}if(q.x>end)discard;vec3 c=(q.x>bug)?bad:col;gl_FragColor=vec4(c*(core*1.5+halo)*k,1.);}' })); o.renderOrder = 3; o.frustumCulled = false; S.add(o); return { u, p } };
+  const inG = glow(path(rxd)), outG = outs.map(o => glow(path(o)));
+  const haloT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,190,100,.95)'); g.addColorStop(.25, 'rgba(255,170,80,.35)'); g.addColorStop(1, 'rgba(255,150,60,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t })();
+  const halos = Z.map(z => { const o = new T.Mesh(new T.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: haloT, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0 })); o.position.set(LX, .95, z - 1.75); o.renderOrder = 4; S.add(o); return o });
+
+  // ---- the bug: a ladybird, about 6 mm long
+  const bug = new T.Group(), legs = []; S.add(bug); bug.scale.setScalar(1.02);
+  { const shellT = print(4, 2, 128, c => { c.fillStyle = '#a92d1d'; c.fillRect(0, 0, 4, 2); c.fillStyle = '#120d0c'; for (const s of [0, 2]) for (const [u, v, r] of [[.42, .62, .2], [.72, .98, .19], [1.18, .62, .2], [1.5, .98, .17]]) { c.beginPath(); c.ellipse(s + u, v, r, r * .95, 0, 0, 7); c.fill() } });
+    const chit = new T.MeshPhysicalMaterial({ color: 0x151110, roughness: .32, clearcoat: .8, clearcoatRoughness: .2 }), shell = new T.MeshPhysicalMaterial({ map: shellT, roughness: .3, clearcoat: 1, clearcoatRoughness: .08 });
+    add(new T.SphereGeometry(1, 40, 20).scale(2.15, .75, 1.75), chit, -.5, .95, 0, bug);
+    for (const s of [-1, 1]) { const g = new T.SphereGeometry(1, 48, 28, 0, Math.PI, 0, Math.PI * .56), o = add(g, shell, -.55, .95, s * .025, bug); o.scale.set(2.3, 1.72, s * 1.95); shell.side = T.DoubleSide }
+    add(new T.SphereGeometry(1, 32, 18).scale(.85, .95, 1.35), chit, 1.55, 1.12, 0, bug); for (const s of [-1, 1]) add(new T.SphereGeometry(.3, 16, 10).scale(1, .6, 1), m.white, 1.9, 1.62, s * .92, bug);
+    add(new T.SphereGeometry(1, 28, 16).scale(.62, .6, .78), chit, 2.35, .9, 0, bug); for (const s of [-1, 1]) add(new T.SphereGeometry(.17, 14, 10), new T.MeshPhysicalMaterial({ color: 0x050505, roughness: .05, clearcoat: 1 }), 2.62, 1.12, s * .5, bug);
+    const seg = (a, b, r, p) => { const d = b.clone().sub(a), o = add(new T.CapsuleGeometry(r, d.length(), 3, 8), chit, 0, 0, 0, p); o.position.copy(a).addScaledVector(d, .5); o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()) }, V = (...a) => new T.Vector3(...a);
+    for (const s of [-1, 1]) { [[1.05, .55], [.1, .05], [-1, -.6]].forEach(([x, k]) => { const g = new T.Group(); g.position.set(x, .75, s * 1.1); bug.add(g); seg(V(0, 0, 0), V(k * .7, .25, s * 1.0), .13, g); seg(V(k * .7, .25, s * 1.0), V(k * 1.3, -.62, s * 1.65), .09, g); seg(V(k * 1.3, -.62, s * 1.65), V(k * 1.75, -.7, s * 1.95), .06, g); legs.push(g) }); seg(V(2.6, 1.2, s * .28), V(3.25, 1.5, s * .62), .045, bug); add(new T.SphereGeometry(.09, 10, 8), chit, 3.28, 1.52, s * .64, bug) } }
+  const BUGX = 9.2;
+
+  // ---- camera
+  const views = { all: [1, 0, 1.5, 158, .74, -.2], bug: [11, 0, -4, 62, .9, -.5], run: [8, 0, -2, 96, .8, -.24], end: [26, 0, 6, 82, .74, .1] };
+  let cur = [...views.all], want = 'all', by = null, turn = [0, 0, 1], W = 1, H = 1; const cv = new T.Vector3();
+  const size = () => { W = st.clientWidth || 1; H = st.clientHeight || 1; R.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix() }; const ro = new ResizeObserver(size); ro.observe(st); size();
+  const place = dt => { const w = [...views[want]]; if (want === 'bug' && by !== null) w[2] = by + 1; cur = cur.map((c, i) => c + (w[i] - c) * Math.min(1, dt * 2.6)); const [x, y, z, d, p, a] = cur, dd = d * turn[2] * Math.max(.92, 1.5 / cam.aspect), po = Math.max(.12, Math.min(1.42, p + turn[1])), az = a + turn[0]; cam.position.set(x + Math.sin(az) * Math.sin(po) * dd, Math.cos(po) * dd, z + Math.cos(az) * Math.sin(po) * dd); cam.lookAt(x, y, z) };
+  const ptr = new Map(); let pinch = 0;
+  st.addEventListener('pointerdown', e => { if (e.target !== R.domElement) return; ptr.set(e.pointerId, [e.clientX, e.clientY]); R.domElement.setPointerCapture(e.pointerId) });
+  st.addEventListener('pointermove', e => { const l = ptr.get(e.pointerId); if (!l) return; if (ptr.size === 1) { turn[0] -= (e.clientX - l[0]) * .005; turn[1] -= (e.clientY - l[1]) * .004 } ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(pinch / d); pinch = d } });
+  for (const k of ['pointerup', 'pointercancel']) st.addEventListener(k, e => { ptr.delete(e.pointerId); pinch = 0 });
+  const zoom = k => turn[2] = Math.max(.35, Math.min(1.5, turn[2] * k));
+
+  // ---- the little screen
+  let old = ''; const screen = s => { const k = JSON.stringify(s); if (k === old) return; old = k; const c = ox, on = '#cfe9ff', dim = '#5d7c93'; c.fillStyle = '#000'; c.fillRect(0, 0, 640, 360); c.font = '600 34px "JetBrains Mono", ui-monospace, monospace'; c.fillStyle = dim; c.fillText('letters', 34, 62); c.textAlign = 'right'; c.fillStyle = on; c.fillText(s.n + ' of 5', 606, 62); c.textAlign = 'center'; s.got.forEach((g, i) => { c.strokeStyle = dim; c.lineWidth = 3; c.strokeRect(36 + i * 116, 92, 100, 92); if (g !== null) { c.fillStyle = on; c.font = '700 52px "JetBrains Mono", ui-monospace, monospace'; c.fillText(g, 86 + i * 116, 157) } }); c.font = '700 92px "JetBrains Mono", ui-monospace, monospace'; if (s.inv) { c.fillStyle = on; c.fillRect(34, 218, 572, 116); c.fillStyle = '#000' } else c.fillStyle = on; c.fillText(s.word, 320, 309); c.textAlign = 'left'; ot.needsUpdate = true };
+
+  // first picture is slow on small laptops: lower the sharpness if frames take too long
+  let slow = 0, shadowT = 0;
+  function frame(now, dt, s) { // s: {vis,row,drop,walk,test,bits,head,out0,levels[5],after[5],view,screen,wrong}
+    if (dt > .045) { if (++slow > 40 && ratio > 1) { ratio = Math.max(1, ratio - .35); R.setPixelRatio(ratio); size(); slow = 0 } } else slow = Math.max(0, slow - 1);
+    want = s.view; by = s.row === null ? null : Z[s.row]; place(dt);
+    bug.visible = s.row !== null; if (bug.visible) { bug.position.set(BUGX, .06 + s.drop * 26, by); bug.rotation.set(s.drop * .5, -.22 + (s.walk ? Math.sin(now / 420) * .06 : 0), 0); legs.forEach((l, i) => l.rotation.y = s.walk ? Math.sin(now / 95 + i * 2.1) * .16 : 0) }
+    jumps.forEach((j, i) => { const t = s.test === 1 ? .03 : 14; j.visible = i > 1 && (s.test === 1 || j.position.y < 13); j.position.y += (t - j.position.y) * Math.min(1, dt * 7) });
+    inG.u.mode.value = 1; inG.u.bits.value = s.bits; inG.u.head.value = s.head;
+    outG.forEach((g, i) => { const hit = i === s.row; g.u.bug.value = hit ? (i === 0 ? 12 + 0 * g.p.len : 0) + (i ? BUGX - g.p.pts[0][0] + 1.2 : 0) : 999; g.u.end.value = i > 1 && s.test === 0 ? g.p.len - (g.p.pts.at(-1)[0] - TX) - .3 : 999; g.u.head.value = i === 0 ? s.out0 * g.p.len + (s.out0 < 0 ? -99 : 0) : -99; g.u.lv.value = i === 0 ? 0 : hit ? s.after[i] : 0; if (!hit && i) { g.u.bug.value = -1; g.u.lv.value = s.after[i]; g.u.bad.value.set(0xffc978) } else g.u.bad.value.set(0xff5a43); ledM[i].emissiveIntensity = s.after[i] ? 2.6 : 0; halos[i].material.opacity = s.after[i] ? .85 : 0 });
+    screen(s.screen); if (now - shadowT > (s.walk || s.drop > 0 ? 30 : 400)) { R.shadowMap.needsUpdate = true; shadowT = now }
+    R.render(S, cam);
+  }
+  const at = (x, y, z) => { cv.set(x, y, z).project(cam); return [(cv.x * .5 + .5) * W, (.5 - cv.y * .5) * H] };
+  const along = u => { const p = outG[0].p, q = p.at(u * p.len); return [at(q[0], 2.2, q[1]), q[0] > BUGX + .6] };
+  return { frame, at, along, zoom, turnReset() { turn = [0, 0, 1] }, BUGX, R };
+}
+
+const $=i=>document.getElementById(i), WORD='HELLO', codes=[...WORD].map(c=>c.charCodeAt(0));
+const PINS=[['Letter','DATA'],['Letter is here','VALID'],['Busy','BUSY'],['Letter lost','LOST'],['Bad letter','BAD BYTE']], MODES=['flipped','stuck at 0','stuck at 1'];
+// recorded results: m missed, c caught, s got stuck, n no change
+const REC=[['mmm','msm','mmm','mnm','mnm'],['ccc','csc','ccc','ccc','ccc']];
+const NAME={m:['missed','Missed'],c:['caught','Caught'],s:['stuck','Stuck'],n:['same','No change']};
+const nobody='The copper line ends at a bare test pad. Nothing connects it to the test, so nobody looks.', quiet='This output stayed at 0 the whole time anyway, so this bug cannot show here.', wait='The test waits for a letter that never comes. It only ends at the time limit.', empty='The test took empty letters before the real ones came, and was happy.', early='The test got a letter while the receiver was still busy. That cannot be right.', three=s=>[s,s,s];
+const WHY=[[three('The test counted five letters and was happy. It never checked which letters they were.'),[empty,wait,empty],three(nobody),[nobody,quiet,nobody],[nobody,quiet,nobody]],
+ [three('The better test compares every letter with the one that was sent.'),[early,wait,early],['Busy was on while nothing was coming in.','Letters came in, but busy never went on.','Busy was on while nothing was coming in.'],['A false alarm: no letter was lost.','The better test loses a letter on purpose. The chip did not report it.','A false alarm: no letter was lost.'],['A false alarm: every letter was fine.','The better test sends a broken letter on purpose. The chip did not report it.','A false alarm: every letter was fine.']]];
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches, T0=1.1, P=1.15;   // first letter, time per letter
+let test=0,res=[{},{}],run=null,queue=[],paused=false,follow=true,board=null;
+const brk=(m,v,full)=>m===0?(~v&full):m===1?0:full, hex=v=>v.toString(16).toUpperCase().padStart(2,'0');
+
+// ---- what every wire does at time t; "good" is the healthy chip
+const good=(k,t)=>{const L=(t-T0)/P,i=Math.floor(L),f=L-i,on=L>=0&&i<5; if(k===0){const n=Math.min(5,Math.max(0,Math.floor(L+.48)));return n?codes[n-1]:0} if(k===1)return on&&f>.52&&f<.62?1:0; if(k===2)return on&&f<.56?1:0; return 0};
+const real=(k,t,r)=>r&&r.i===k&&t>.55?brk(r.j,good(k,t),k?1:255):good(k,t);
+const line=t=>{const L=(t-T0)/P,i=Math.floor(L),f=(L-i)/.5; if(L<0||i>4||f>=1)return 1; const b=Math.floor(f*10); return b===0?0:b===9?1:codes[i]>>(b-1)&1};
+const gotAt=(t,r)=>{if(!r||r.r==='s')return 0; const n=r.early?Math.floor((t-1)/.2):Math.floor((t-T0)/P-.92+1); return Math.max(0,Math.min(5,n))};
+const gotVal=(i,r)=>r.early?0:r.i===0?brk(r.j,codes[i],255):codes[i];
+
+$('grid').innerHTML=PINS.map((p,i)=>`<tr><th scope="row">${p[0]}<small>${p[1]}</small></th>${MODES.map((m,j)=>`<td><button id="c${i}${j}">Try</button></td>`).join('')}</tr>`).join('');
+function table(){
+  PINS.forEach((p,i)=>MODES.forEach((m,j)=>{const b=$('c'+i+j),r=res[test][i+''+j],on=run&&run.i===i&&run.j===j; b.className=(r?NAME[r][0]:'')+(on?' on':''); b.textContent=on&&!run.done?'Running':r?NAME[r][1]:'Try'; b.setAttribute('aria-label',`${p[0]}, ${m}: ${b.textContent}`)}));
+  const v=Object.values(res[test]),n=k=>v.filter(x=>x===k).length;
+  $('sum').textContent=v.length?`${v.length} of 15 bugs tried: ${[['c','caught'],['m','missed'],['s','got stuck'],['n','no change']].filter(k=>n(k[0])||k[0]==='c').map(k=>n(k[0])+' '+k[1]).join(', ')}`:'Click a box to plant that bug.';
+  [0,1].forEach(k=>$('t'+k).setAttribute('aria-pressed',test===k));
+}
+const say=(c,h,p)=>{$('now').className=c;$('head').textContent=h;$('why').textContent=p};
+function start(i,j,fast){
+  const r=REC[test][i][j],early=i===1&&j!==1,flag=i>2&&j===1;
+  run={i,j,r,early,fast,t:0,hold:0,done:false}; run.end=early?2.3:r==='s'?T0+5*P+1.6:test===1&&!flag?T0+P+.35:T0+5*P+.2;
+  say('',`${PINS[i][0]}: ${MODES[j]}`,'The bug sits on this copper line. Letters are on their way.'); if(still){run.t=run.end;finish()} table();
+}
+function finish(){const {i,j,r}=run;run.done=true;run.hold=0;res[test][i+''+j]=r;say({m:'bad',c:'good',s:'wait',n:''}[r],{m:'Missed. The test still says "pass"',c:'Caught. The test says "fail"',s:'Got stuck. The test never ends',n:'No change. Nothing to notice'}[r],WHY[test][i][j]);table()}
+function step(dt){if(!run||paused)return; if(run.done){run.hold+=dt;if(queue.length&&run.hold>1)start(...queue.shift(),true);return} run.t+=dt*(run.fast?2.4:1); if(run.r==='s'&&run.t>T0+5*P+.2)say('wait','Still waiting','All five letters were sent. The test has none of them.'); if(run.t>=run.end){run.t=run.end;finish()}}
+const go=()=>{paused=false;$('pause').textContent='Pause'};
+PINS.forEach((p,i)=>MODES.forEach((m,j)=>$('c'+i+j).onclick=()=>{queue=[];go();start(i,j)}));
+$('all').onclick=()=>{go();res[test]={};const q=PINS.flatMap((p,i)=>MODES.map((m,j)=>[i,j]));if(still){q.forEach(x=>start(...x));return}queue=q;start(...queue.shift(),true)};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Go on':'Pause'};
+$('skip').onclick=()=>{queue=[];go();PINS.forEach((p,i)=>MODES.forEach((m,j)=>res[test][i+''+j]=REC[test][i][j]));if(run&&!run.done){run.t=run.end;finish()}table()};
+[0,1].forEach(k=>$('t'+k).onclick=()=>{if(test===k)return;test=k;queue=[];go();start(run?run.i:0,run?run.j:0)});
+$('follow').onclick=()=>{follow=!follow;$('follow').setAttribute('aria-pressed',follow);board?.turnReset()};
+$('in').onclick=()=>board?.zoom(.8);$('out').onclick=()=>board?.zoom(1.25);
+
+// ---- live signal lines
+const wv=$('wave'),wc=wv.getContext('2d');
+function wave(){
+  const w=wv.clientWidth,h=wv.clientHeight,d=Math.min(2,devicePixelRatio);if(wv.width!==Math.round(w*d)||wv.height!==Math.round(h*d)){wv.width=Math.round(w*d);wv.height=Math.round(h*d)}
+  wc.setTransform(d,0,0,d,0,0);wc.clearRect(0,0,w,h);const r=run,end=T0+5*P+.5,t=r?Math.min(r.t,end):0,few=h<150;
+  const rows=[['SERIAL IN',-1],...PINS.map((p,i)=>[p[1],i])].filter(x=>!few||x[1]<1||r&&x[1]===r.i).slice(0,few?3:6), top=9,rh=(h-14)/rows.length,x0=few?88:112,X=q=>x0+(w-x0-14)*q/end;
+  wc.font='500 13px "JetBrains Mono",ui-monospace,monospace';wc.textBaseline='middle';
+  wc.strokeStyle='#ffffff12';wc.lineWidth=1;for(let i=0;i<=5;i++){const x=X(T0+i*P);wc.beginPath();wc.moveTo(x,4);wc.lineTo(x,h-4);wc.stroke()}
+  rows.forEach(([name,k],n)=>{const y=top+n*rh,hi=y+3,lo=y+rh-6,hit=r&&r.i===k;wc.fillStyle=hit?'#ff9c8a':'#9fb0ac';wc.textAlign='left';wc.fillText(name,14,(hi+lo)/2);
+    const plot=(f,to,col,lw)=>{wc.strokeStyle=col;wc.lineWidth=lw;wc.beginPath();let px=null;for(let x=X(0);x<=X(to);x+=1){const v=f((x-x0)/(w-x0-14)*end)?hi:lo;if(px===null)wc.moveTo(x,v);else if(v!==px){wc.lineTo(x,px);wc.lineTo(x,v)}px=v}if(px!==null)wc.lineTo(X(to),px);wc.stroke()};
+    if(k===0){let a=0;const f=q=>real(0,q,r);for(let q=0;q<=t+.02;q+=.02)if(q+.02>t||f(q+.02)!==f(a)){const b=Math.min(t,q+.01),bad=hit&&f(a)!==good(0,a),x1=X(a),x2=X(b);if(x2-x1>2){wc.strokeStyle=bad?'#ff8672':'#cfe0de';wc.lineWidth=1.6;wc.beginPath();wc.moveTo(x1,(hi+lo)/2);wc.lineTo(x1+4,hi);wc.lineTo(x2-4,hi);wc.lineTo(x2,(hi+lo)/2);wc.lineTo(x2-4,lo);wc.lineTo(x1+4,lo);wc.closePath();wc.fillStyle=bad?'#ff867226':'#cfe0de14';wc.fill();wc.stroke();if(x2-x1>30){wc.textAlign='center';wc.fillStyle=bad?'#ffb3a5':'#e8edec';wc.fillText(hex(f(a)),(x1+x2)/2,(hi+lo)/2+1)}}a=q+.02}return}
+    if(hit){wc.setLineDash([4,4]);plot(q=>good(k,q),t,'#ffffff55',1.3);wc.setLineDash([])}
+    plot(k<0?line:q=>real(k,q,r),t,k<0?'#ffcf8a':hit?'#ff8672':'#9fc2bf',1.8)});
+  if(r&&!r.done){wc.strokeStyle='#ffffff66';wc.lineWidth=1;wc.beginPath();wc.moveTo(X(t),4);wc.lineTo(X(t),h-4);wc.stroke()}
+}
+
+// ---- labels over the board
+const mk=c=>{const e=document.createElement('div');e.className='tag '+c;$('view').append(e);return e},bugTag=mk('bad'),testTag=mk(''),chars=codes.map(()=>mk('chr'));
+const put=(e,p,txt,cls,al=.5)=>{if(!p){e.style.visibility='hidden';return}if(e.textContent!==txt)e.textContent=txt;if(e.className!==cls)e.className=cls;const v=$('view'),x=Math.max(8,Math.min(v.clientWidth-e.offsetWidth-8,p[0]-e.offsetWidth*al)),y=Math.max(8,p[1]-e.offsetHeight);e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;e.style.visibility='visible'};
+function draw(now,dt){
+  wave(); if(!board)return; const r=run,t=r?r.t:0,L=(t-T0)/P,i=Math.floor(L),f=L-i,on=r&&!r.done&&L>=0&&i<5,n=r?gotAt(t,r):0;
+  const u=on&&!r.early&&r.r!=='s'?(f-.54)/.38:-1, prev=-1; let k=i,uu=u;
+  if(r&&r.early&&!r.done){k=Math.floor((t-.8)/.2);uu=(t-.8)/.2-k;if(k<0||k>4)uu=-1}
+  const lv=PINS.map((p,q)=>q?real(q,t,r):r&&r.i===0&&t>.55&&r.j===2?1:0), word=!r||!r.done?(r&&r.r==='s'&&t>T0+5*P+.2?'WAITING':'CHECKING'):{m:'PASS',n:'PASS',c:'FAIL',s:'WAITING'}[r.r];
+  board.frame(now,dt,{row:r?r.i:null,drop:still||!r||r.done?0:Math.max(0,1-t/.55)**2,walk:r&&!r.done&&!paused&&!still,test,bits:on?(codes[i]<<1|512):0,head:on?f/.5*(24+13.5):-99,out0:uu>=0&&uu<=1?uu:-1,after:lv,
+    view:!r||!follow||r.fast?'all':r.done?'end':t<T0+.25?'bug':'run',screen:{n,word,inv:r&&r.done&&r.r!=='s',got:codes.map((c,q)=>q<n?(gotVal(q,r)===c?WORD[q]:hex(gotVal(q,r))):null)}});
+  put(bugTag,r?board.at(board.BUGX-3.4,2.6,Z[r.i]):null,r?`${PINS[r.i][1]} ${MODES[r.j]}`:'','tag bad',1);
+  put(testTag,r&&r.done?board.at(33,4,-9):null,r&&r.done?{m:'Test passed. Bug missed',n:'Test passed. Nothing changed',c:'Test failed. Bug caught',s:'Test never ends'}[r.r]:'','tag'+(r&&r.done?r.r==='m'?' bad':r.r==='c'?' good':'':''));
+  chars.forEach((e,q)=>{if(uu>=0&&uu<=1&&q===k){const [p,past]=board.along(uu),v=r.early?0:past?gotVal(q,r):codes[q],ok=v===codes[q];put(e,[p[0],p[1]-10],ok?WORD[q]:hex(v),'tag chr'+(ok?'':' bad'))}else put(e,null)});
+}
+let last=performance.now();const loop=n=>{const dt=Math.min(.1,(n-last)/1000);last=n;step(Math.min(dt,.05));draw(n,dt);requestAnimationFrame(loop)};
+table();
+const begin=()=>{start(0,0);last=performance.now();requestAnimationFrame(loop)};
+(document.fonts?Promise.race([Promise.all(['600 20px Archivo','750 20px Archivo','700 20px "JetBrains Mono"'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,2500))]):Promise.resolve()).catch(()=>{}).then(()=>requestAnimationFrame(()=>setTimeout(()=>{try{board=makeBoard($('view'),WORD)}catch(e){console.error(e)}begin()},30)));
+window.live={set(i,j,t,k=0){test=k;start(i,j);run.t=t;paused=true;if(t>=run.end)finish();table()},get board(){return board}};
+</script>
+</body>
+</html>

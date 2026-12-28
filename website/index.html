@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bugcheck: would your test notice a broken output?</title>
+<meta name="description" content="bugcheck breaks the outputs of a chip design in a copy and shows which ones your tests do not check.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#what">Go past the board, to the text</a>
+<header>
+  <h1><strong>bugcheck</strong> shows which outputs of your chip design your tests do not check.</h1>
+  <nav aria-label="On this page"><a href="#what">What it does</a> <a href="#report">Report</a> <a href="#repair">Repair</a> <a href="#limits">Limits</a> <a href="#install">Install</a> <a href="https://github.com/Chirag6722/bugcheck">GitHub</a></nav>
+</header>
+
+<!-- ===== THE 3D BOARD: board.html. Without 3D its table still works, and all texts below do not need it ===== -->
+<iframe class="board" src="board.html" title="A 3D circuit board that shows what bugcheck found"></iframe>
+<noscript><p class="noscript">The board needs JavaScript. Everything below works without it.</p></noscript>
+
+<main>
+<section id="what">
+  <h2>What bugcheck does</h2>
+  <ol class="three">
+    <li>
+      <svg viewBox="0 0 300 88" role="img" aria-label="The output named busy, as it should be: off, then on for a while, then off again.">
+        <text x="0" y="14">busy</text><path class="right" d="M0 70H60V30H230V70H300"/>
+      </svg>
+      <p>A chip sends out signals, called outputs, and a test should fail when one of them is wrong.</p>
+    </li>
+    <li>
+      <svg viewBox="0 0 300 88" role="img" aria-label="The same output, broken on purpose: on where it should be off, and off where it should be on.">
+        <text x="0" y="14">busy, broken</text><path class="ghost" d="M0 70H60V30H230V70H300"/><path class="wrong" d="M0 30H60V70H230V30H300"/>
+      </svg>
+      <p>bugcheck copies the design of the chip, breaks one output on purpose, and runs your test again.</p>
+    </li>
+    <li>
+      <svg viewBox="0 0 300 88" role="img" aria-label="The test passed, although the output was broken. The result is: not checked.">
+        <text x="0" y="14">your test</text><text class="big" x="0" y="50">passed</text><path class="wrong" d="M128 30l22 22M150 30l-22 22"/><text class="miss" x="0" y="78">busy is NOT CHECKED</text>
+      </svg>
+      <p>If the test still passes, nobody checks that output well enough, and bugcheck tells you so.</p>
+    </li>
+  </ol>
+</section>
+
+<section id="report">
+  <h2>A sample report</h2>
+  <p>We made a small timer as an example. It has three outputs, and its test passes. bugcheck found that nobody checks one of them, and that another one is only half checked.</p>
+  <div class="peek">
+    <iframe src="sample-report.html" title="The beginning of the sample report for the timer" tabindex="-1" scrolling="no"></iframe>
+    <a class="button" href="sample-report.html">Open the whole report</a>
+  </div>
+</section>
+
+<section id="repair">
+  <h2>Two lines repair the test</h2>
+  <p>We added one check for <code>busy</code> and made the one for <code>count</code> exact. Then we ran bugcheck again.</p>
+  <pre tabindex="0" aria-label="The two lines that change in the test"><code id="diff">  if (done) pulses = pulses + 1;
+<ins>+ if (busy !== (i &lt; 9)) $fatal(1, "busy is wrong");</ins>
+
+<del>- if (count == 0) $fatal(1, "the timer did not count");</del>
+<ins>+ if (count !== 10) $fatal(1, "the timer must stop at 10");</ins></code></pre>
+  <div class="pair">
+    <div><h3>Before</h3><pre tabindex="0" aria-label="What bugcheck printed for the first test"><code id="before">  output  result          flipped  stuck at 0  stuck at 1
+  busy    <b>NOT CHECKED</b>     <b>passed</b>   <b>passed</b>      <b>passed</b>
+  done    <b class="ok">CHECKED</b>         <b class="ok">failed</b>   <b class="ok">failed</b>      <b class="ok">failed</b>
+  count   <b>PARTLY CHECKED</b>  <b>passed</b>   <b class="ok">failed</b>      <b>passed</b></code></pre></div>
+    <div><h3>After</h3><pre tabindex="0" aria-label="What bugcheck printed for the repaired test"><code id="after">  output  result   flipped  stuck at 0  stuck at 1
+  busy    <b class="ok">CHECKED</b>  <b class="ok">failed</b>   <b class="ok">failed</b>      <b class="ok">failed</b>
+  done    <b class="ok">CHECKED</b>  <b class="ok">failed</b>   <b class="ok">failed</b>      <b class="ok">failed</b>
+  count   <b class="ok">CHECKED</b>  <b class="ok">failed</b>   <b class="ok">failed</b>      <b class="ok">failed</b></code></pre></div>
+  </div>
+  <p class="small">“passed” is the bad word here: the output was wrong, and the test did not notice it. “failed” means that the test noticed it. Both tables are copied from real runs.</p>
+</section>
+
+<section id="limits">
+  <h2>What it cannot tell you</h2>
+  <ul class="limits">
+    <li><h3>If a test is perfect</h3><p><code>CHECKED</code> does not mean fully checked. bugcheck breaks the whole output, all the time, so a smaller mistake can still slip through.</p></li>
+    <li><h3>An answer at once</h3><p>It runs your tests about three times for each output, two at a time. If one test run takes 30 seconds, 20 outputs need about 15 minutes, and more if the tests miss a lot.</p></li>
+    <li><h3>If it works everywhere</h3><p>We tried it only on Linux, with Icarus Verilog 12 and Verilator 5.020.</p></li>
+  </ul>
+</section>
+
+<section id="install">
+  <h2>How to install it</h2>
+  <ol class="steps">
+    <li>
+      <h3>Install two programs</h3>
+      <p>You need Linux, Python 3.10 or newer, and Icarus Verilog, the program that plays the chip. On Ubuntu:</p>
+      <div class="command"><pre tabindex="0" aria-label="The two commands that install the programs"><code>sudo apt update
+sudo apt install python3 iverilog</code></pre></div>
+      <p class="small">We tried this with new, empty systems of Ubuntu 24.04 and 26.04, but not on a real new computer. It took less than a minute.</p>
+    </li>
+    <li>
+      <h3>Get bugcheck</h3>
+      <p>git is the program that downloads it. bugcheck itself needs no installation: it starts from the folder <code>friend</code>.</p>
+      <div class="command"><pre tabindex="0" aria-label="The commands that download bugcheck"><code>sudo apt install git
+git clone https://github.com/Chirag6722/bugcheck
+cd bugcheck/friend</code></pre></div>
+    </li>
+    <li>
+      <h3>Try it with the timer</h3>
+      <div class="command"><pre tabindex="0" aria-label="The command that starts bugcheck"><code id="command">./bugcheck --project example --file timer.v --test "iverilog -g2012 -o sim timer.v test.v &amp;&amp; vvp -n sim"</code></pre></div>
+      <p>After a few seconds you see the first table from above. <a href="https://github.com/Chirag6722/bugcheck/blob/main/friend/README.md">This page</a> explains the rest, step by step.</p>
+    </li>
+  </ol>
+  <div class="careful">
+    <h3>Careful: it runs your test command on your computer</h3>
+    <p>bugcheck starts the test command that you type directly on your computer, many times and with your own rights. Your tests can read your files and use the internet, as if you started them yourself. Use it only with projects that you trust.</p>
+  </div>
+</section>
+</main>
+
+<footer><p>This is an early version, 0.1. The program, its tests and this website are on <a href="https://github.com/Chirag6722/bugcheck">GitHub</a>. You may use them, also in a company: our own work has the <a href="https://github.com/Chirag6722/bugcheck/blob/main/LICENSE">Apache License 2.0</a>. The fonts and the library that draws the board are by others and have their own licences: <a href="fonts/Archivo-LICENSE.txt">Archivo</a>, <a href="fonts/JetBrainsMono-LICENSE.txt">JetBrains Mono</a>, <a href="three/LICENSE.txt">three.js</a>.</p></footer>
+<script src="copy.js"></script>
+</body>
+</html>

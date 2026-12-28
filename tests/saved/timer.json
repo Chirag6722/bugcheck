@@ -1,0 +1,50 @@
+{
+  "format": "bugcheck result 1",
+  "project": {
+    "name": "example",
+    "version": "unknown, because git does not know this file"
+  },
+  "run": {
+    "date": "2026-12-28",
+    "bugcheck": "unknown, because git does not know this file",
+    "rules": 3,
+    "seed": 1,
+    "source": "saved by bugcheck itself, with --json"
+  },
+  "designs": [
+    {
+      "file": "timer.v",
+      "module": "timer",
+      "test": "iverilog -g2012 -o sim timer.v test.v && vvp -n sim",
+      "outputs": [
+        {
+          "name": "busy",
+          "result": "NOT CHECKED",
+          "breaks": {
+            "flipped": "passed",
+            "stuck at 0": "passed",
+            "stuck at 1": "passed"
+          }
+        },
+        {
+          "name": "done",
+          "result": "CHECKED",
+          "breaks": {
+            "flipped": "failed",
+            "stuck at 0": "failed",
+            "stuck at 1": "failed"
+          }
+        },
+        {
+          "name": "count",
+          "result": "PARTLY CHECKED",
+          "breaks": {
+            "flipped": "passed",
+            "stuck at 0": "failed",
+            "stuck at 1": "passed"
+          }
+        }
+      ]
+    }
+  ]
+}

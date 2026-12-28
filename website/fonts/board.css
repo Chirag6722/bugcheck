@@ -1,0 +1,23 @@
+/* For board.html only. First its two fonts. The same weights as in the first version of the board, one by one:
+   so a text without its own weight looks the same as before. Archivo-LICENSE.txt and JetBrainsMono-LICENSE.txt are beside this file. */
+@font-face { font-family: Archivo; font-weight: 400; font-display: swap; src: url("Archivo-variable.woff2") format("woff2"); }
+@font-face { font-family: Archivo; font-weight: 500; font-display: swap; src: url("Archivo-variable.woff2") format("woff2"); }
+@font-face { font-family: Archivo; font-weight: 600; font-display: swap; src: url("Archivo-variable.woff2") format("woff2"); }
+@font-face { font-family: Archivo; font-weight: 750; font-display: swap; src: url("Archivo-variable.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url("JetBrainsMono-variable.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 700; font-display: swap; src: url("JetBrainsMono-variable.woff2") format("woff2"); }
+
+/* Only if 3D does not work in a browser: a sentence in place of an empty field. The board makes its canvas in the first seconds */
+#view:not(:has(canvas))::before {
+  content: "3D does not work in this browser. The table and the signal lines show the same results."; position: absolute; inset: 70px 24px auto; margin: auto;
+  max-width: 24em; font-size: 18px; text-align: center; visibility: hidden; animation: no-3d 0s 5s forwards;
+}
+@keyframes no-3d { to { visibility: visible; } }
+
+/* Only the place of the board in our page. On a narrow window its table stands below the picture, and the frame in the page is as
+   high as both, so nothing scrolls inside. A finger that moves up or down scrolls the page, and one that moves sideways turns the board */
+@media (max-width: 900px) {
+  body main { grid-template-rows: auto 1fr; }
+  body #stage { position: static; height: 420px; min-height: 0; }
+}
+@media (pointer: coarse) { body #view { touch-action: pan-y; } }

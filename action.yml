@@ -1,0 +1,25 @@
+name: bugcheck
+description: Breaks each output of a Verilog design in a copy, and shows which breaks your test command does not notice
+inputs:
+  file:
+    description: The design file, inside your project
+    required: true
+  test:
+    description: Your test command. It must end with an error if a test fails
+    required: true
+  module:
+    description: Which module to check, only needed if the file has several
+    default: ""
+  minutes:
+    description: Stop after this time, without an answer. The job's own timeout-minutes must be longer
+    default: "20"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BUGCHECK_FILE: ${{ inputs.file }}
+        BUGCHECK_TEST: ${{ inputs.test }}
+        BUGCHECK_MODULE: ${{ inputs.module }}
+        BUGCHECK_MINUTES: ${{ inputs.minutes }}
+      run: python3 -I "$GITHUB_ACTION_PATH/src/bugcheck/github.py"

@@ -1,0 +1,94 @@
+{
+  "what this is": "Read from the logs of our real runs by a script. The logs name other projects, so they are not public.",
+  "board": {
+    "own test": {
+      "DATA": {
+        "flipped": "missed",
+        "stuck at 0": "missed",
+        "stuck at 1": "missed"
+      },
+      "VALID": {
+        "flipped": "missed",
+        "stuck at 0": "got stuck",
+        "stuck at 1": "missed"
+      },
+      "BUSY": {
+        "flipped": "missed",
+        "stuck at 0": "missed",
+        "stuck at 1": "missed"
+      },
+      "LOST": {
+        "flipped": "missed",
+        "stuck at 0": "no change",
+        "stuck at 1": "missed"
+      },
+      "BAD BYTE": {
+        "flipped": "missed",
+        "stuck at 0": "no change",
+        "stuck at 1": "missed"
+      }
+    },
+    "better test": {
+      "DATA": {
+        "flipped": "caught",
+        "stuck at 0": "caught",
+        "stuck at 1": "caught"
+      },
+      "VALID": {
+        "flipped": "caught",
+        "stuck at 0": "got stuck",
+        "stuck at 1": "caught"
+      },
+      "BUSY": {
+        "flipped": "caught",
+        "stuck at 0": "caught",
+        "stuck at 1": "caught"
+      },
+      "LOST": {
+        "flipped": "caught",
+        "stuck at 0": "caught",
+        "stuck at 1": "caught"
+      },
+      "BAD BYTE": {
+        "flipped": "caught",
+        "stuck at 0": "caught",
+        "stuck at 1": "caught"
+      }
+    }
+  },
+  "example of can't tell": {
+    "only on the wire outside the chip": "passed",
+    "inside the chip too": "did not end",
+    "reason": "noticed only when the design itself also saw the wrong value"
+  },
+  "install": {
+    "24.04": {
+      "seconds for each install line": [
+        10.8,
+        12.1
+      ],
+      "seconds for the first check": 0.5
+    },
+    "26.04": {
+      "seconds for each install line": [
+        16.7,
+        21.7
+      ],
+      "seconds for the first check": 0.6
+    }
+  },
+  "tools": {
+    "Icarus Verilog": "12.0",
+    "Verilator": "5.020"
+  },
+  "first picture of the board, milliseconds": [
+    1505,
+    1165,
+    1449,
+    1205,
+    1569,
+    1195,
+    1472,
+    1216
+  ]
+}

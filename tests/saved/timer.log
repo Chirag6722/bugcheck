@@ -1,0 +1,34 @@
+Running the tests on the good design...
+They pass (0 s). Now with a deliberate error in timer.v...
+They fail, so they use it. Now about 9 copies, each with one output broken in one way...
+  busy flipped: passed (0 s)
+  busy stuck at 0: passed (0 s)
+  busy stuck at 1: passed (0 s)
+  done flipped: failed (0 s)
+  done stuck at 0: failed (0 s)
+  done stuck at 1: failed (0 s)
+  count flipped: passed (0 s)
+  count stuck at 0: failed (0 s)
+  count stuck at 1: passed (0 s)
+The tests missed something. Now each miss once more, alone, to be sure: up to 5 more runs...
+  busy flipped, once more: passed (0 s)
+  busy stuck at 0, once more: passed (0 s)
+  busy stuck at 1, once more: passed (0 s)
+  count flipped, once more: passed (0 s)
+  count stuck at 1, once more: passed (0 s)
+The tests noticed something. Now the good design once more, to be sure...
+Saved the results in /tmp/result.json
+timer.v, module timer: what do the tests do when an output is broken?
+
+  output  result          flipped  stuck at 0  stuck at 1
+  busy    NOT CHECKED     passed   passed      passed
+  done    CHECKED         failed   failed      failed
+  count   PARTLY CHECKED  passed   failed      passed
+
+"passed" means: the output was wrong, and the tests still passed, also in a second run alone.
+
+NOT CHECKED: 1 of 3 (busy)
+PARTLY CHECKED: 1 of 3 (count)
+CHECKED: 1 of 3 (done)
+exit code 1
+Wrote /tmp/report.html

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>bugcheck report: example</title>
+<style>
+:root { color-scheme: dark; --board: #08402f; --deep: #052c20; --rule: #14543f; --ink: #f4f7ee; --soft: #c0d8ca;
+  --bad: #ff9273; --part: #ffd873; --good: #8be8b4; --unclear: #b9d2ff; --mono: "Fira Mono", ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--board); color: var(--ink); font: 18px/1.5 "Fira Sans", system-ui, "Noto Sans", sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 24px 24px 60px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; } header p { margin: 0; }
+.label { padding: 0 9px; border: 1.5px solid var(--part); border-radius: 3px; color: var(--part); font-size: 15px; }
+h1 { max-width: 17em; margin: 38px 0 14px; font-size: clamp(32px, 6vw, 50px); line-height: 1.12; text-wrap: balance; }
+.total { margin: 24px 0 8px; } .counts { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 0 0 22px; padding: 0; list-style: none; font-size: 17px; font-weight: 700; }
+.counts li { display: flex; align-items: center; gap: 8px; } .counts b { font-size: 46px; line-height: 1; }
+.warning { margin: 26px 0 0; padding: 14px 18px; border: 2px solid var(--part); border-radius: 4px; background: var(--deep); }
+h2 { margin: 0; font-size: 26px; line-height: 1.3; } section { margin-top: 48px; } section p { margin: 4px 0 0; }
+code { font: .92em var(--mono); overflow-wrap: anywhere; } .soft { color: var(--soft); }
+.bad { color: var(--bad); } .part { color: var(--part); } .good { color: var(--good); } .unclear { color: var(--unclear); }
+.outputs { margin: 14px 0 0; padding: 0; list-style: none; } .outputs li { padding: 18px 0; border-top: 1px solid var(--rule); }
+h3 { margin: 0; font-size: 20px; line-height: 1.3; } h3 span { font-size: 16px; font-weight: 400; } .outputs .result { margin: 8px 0; } em { color: var(--soft); }
+i { flex: none; display: inline-block; width: 26px; height: 26px; border: 2px solid; border-radius: 50%; font: 700 15px/22px system-ui, sans-serif; text-align: center; }
+table { width: 100%; margin-top: 16px; border-collapse: collapse; table-layout: fixed; background: var(--deep); }
+caption { padding-bottom: 8px; color: var(--soft); text-align: left; } th, td { padding: 12px 14px; border-top: 1px solid var(--rule); text-align: left; font-weight: 400; }
+thead th { border: 0; color: var(--soft); font-size: 16px; } th:first-child { width: 43%; } .result { display: block; margin-top: 3px; font-size: 15px; font-weight: 700; }
+.result i { width: 19px; height: 19px; font-size: 11px; line-height: 15px; } td { font-weight: 600; } td:not([class]) { color: var(--soft); font-weight: 400; } .about td { padding-top: 0; border: 0; font-size: 16px; } table + p { font-size: 16px; }
+details { margin-top: 10px; padding: 0 20px; background: var(--deep); } section + details { margin-top: 40px; } summary { padding: 14px 0; font-weight: 600; cursor: pointer; }
+summary:focus-visible { outline: 3px solid var(--part); } dl { margin: 0; padding-bottom: 16px; } dt { margin-top: 10px; color: var(--soft); } dd { margin: 0; overflow-wrap: anywhere; } .notes { padding-left: 22px; } .notes li { margin: 8px 0; }
+@media (max-width: 600px) { body { font-size: 17px; } main { padding: 16px 16px 40px; } h1 { margin-top: 24px; } .outputs li { padding: 15px 0; } th, td { padding: 11px 6px; font-size: 15px; }
+  thead th { font-size: 13px; } th:first-child { width: 41%; padding-left: 10px; } .result { font-size: 13px; } .result i { display: none; } .about td { padding-left: 10px; font-size: 15px; } }
+@media (max-width: 340px) { th, td { padding: 10px 3px; font-size: 13px; } }
+@media print { :root { color-scheme: light; --board: #fff; --deep: #fff; --rule: #999; --ink: #000; --soft: #333; --bad: #a3230d; --part: #6d4a00; --good: #0b6033; --unclear: #1c3f86; } }
+</style>
+</head>
+<body>
+<main>
+<header><p><strong>bugcheck</strong> report for example</p><p class="label">Sample report</p></header>
+<h1>2 of 3 outputs can be wrong, and the tests still pass.</h1>
+
+<p class="total">The results of all 3 outputs:</p>
+<ul class="counts"><li class="bad"><b>1</b> NOT CHECKED</li><li class="part"><b>1</b> PARTLY CHECKED</li><li class="good"><b>1</b> CHECKED</li></ul>
+<p class="soft">An output is a signal that a chip design sends out. In a copy, bugcheck made each output wrong on purpose: every bit
+flipped, stuck at 0, or stuck at 1. Then it ran the project's own tests. Good tests notice that.</p>
+
+<section>
+<h2>What is wrong, and how to fix it</h2>
+<ul class="outputs">
+<li><h3><code>busy</code> <span class="soft">in timer</span></h3><p class="does">Is 1 while the timer is running.</p><p class="result bad"><i class="bad" aria-hidden="true">✕</i> NOT CHECKED</p><p><strong>How to fix it:</strong> No test fails when this output is wrong. Add a check that compares it with the right value. Compare it in every step: it must be 1 while the timer is running, and 0 after that.</p></li>
+<li><h3><code>count</code> <span class="soft">in timer</span></h3><p class="does">How many steps the timer has counted.</p><p class="result part"><i class="part" aria-hidden="true">~</i> PARTLY CHECKED</p><p><strong>How to fix it:</strong> A test fails when this output is stuck at 0. When it is flipped or stuck at 1, the tests notice nothing. A test should fail then, too. The test only wants that it is not 0 at the end. It should compare it with 10.</p></li>
+</ul>
+</section>
+<section>
+<h2>The other outputs</h2>
+<ul class="outputs">
+<li><h3><code>done</code> <span class="soft">in timer</span></h3><p class="does">The bell: is 1 for one step at the end.</p><p class="result good"><i class="good" aria-hidden="true">✓</i> CHECKED</p></li>
+</ul>
+</section>
+<section>
+<h2>All results of <code>timer</code></h2>
+<p class="soft"><code>timer.v</code>, tested with <code>iverilog -g2012 -o sim timer.v test.v &amp;&amp; vvp -n sim</code></p>
+<table>
+<caption>Did the tests notice when the output was…</caption>
+<thead><tr><th scope="col">Output</th><th scope="col">flipped</th><th scope="col">stuck at 0</th><th scope="col">stuck at 1</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>busy</code><span class="result bad"><i class="bad" aria-hidden="true">✕</i> NOT CHECKED</span></th><td class="bad">not noticed</td><td class="bad">not noticed</td><td class="bad">not noticed</td></tr>
+<tr class="about"><td colspan="4">Is 1 while the timer is running.</td></tr>
+<tr><th scope="row"><code>done</code><span class="result good"><i class="good" aria-hidden="true">✓</i> CHECKED</span></th><td class="good">noticed (a test failed)</td><td class="good">noticed (a test failed)</td><td class="good">noticed (a test failed)</td></tr>
+<tr class="about"><td colspan="4">The bell: is 1 for one step at the end.</td></tr>
+<tr><th scope="row"><code>count</code><span class="result part"><i class="part" aria-hidden="true">~</i> PARTLY CHECKED</span></th><td class="bad">not noticed</td><td class="good">noticed (a test failed)</td><td class="bad">not noticed</td></tr>
+<tr class="about"><td colspan="4">How many steps the timer has counted.</td></tr>
+</tbody>
+</table>
+</section>
+
+
+<section><h2>Notes from the author of this report</h2><ul class="notes"><li>This is our own small example. bugcheck did not write what each output does and how to fix the test. We added these texts. All results come from bugcheck.</li><li>bugcheck ran in a plain copy of its folder, without git. So it does not know the versions.</li></ul></section>
+<details><summary>What do the words mean?</summary><dl><dt>NOT CHECKED</dt><dd>The output was wrong in every way we tried, and the tests never noticed.</dd><dt>PARTLY CHECKED</dt><dd>The tests noticed some of the mistakes and missed others.</dd><dt>CHECKED</dt><dd>The tests noticed every mistake we tried. A smaller mistake can still slip through.</dd><dt>not noticed</dt><dd>The output was wrong, and the tests still passed. This is a gap.</dd><dt>noticed (a test failed)</dt><dd>A test failed, as it should.</dd></dl></details>
+<details open><summary>Where do these results come from?</summary><dl><dt>Project</dt><dd>example, version unknown, because git does not know this file</dd><dt>Date</dt><dd>2026-12-28</dd><dt>bugcheck version</dt><dd>unknown, because git does not know this file</dd><dt>Simulator</dt><dd>not recorded</dd><dt>Random seed</dt><dd>1</dd><dt>How bugcheck decided</dt><dd>The third rules. A missed break ran once more, alone, and it counts only if the tests missed it again. A test did not end if something was still moving in the simulation after about three times its normal time. An output with such a break is never simply CHECKED.</dd><dt>Source</dt><dd>saved by bugcheck itself, with --json</dd><dt>Not from bugcheck</dt><dd>The author of this report added: what the signals do, some of the advice on how to fix it, the notes from the author.</dd></dl></details>
+</main>
+</body>
+</html>
