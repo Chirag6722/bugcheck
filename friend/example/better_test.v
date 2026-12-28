@@ -20,9 +20,9 @@ initial begin
         @(negedge clk);
         if (done) pulses = pulses + 1;
         if (busy !== (i < 9)) $fatal(1, "busy is wrong");
+        if (count !== (i < 9 ? i + 1 : 10)) $fatal(1, "count is wrong");
     end
     if (pulses != 1) $fatal(1, "done must be 1 for exactly one clock");
-    if (count !== 10) $fatal(1, "the timer must stop at 10");
     $display("all good");
     $finish;
 end

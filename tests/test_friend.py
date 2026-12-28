@@ -37,13 +37,12 @@ def test_from_the_readme_to_a_repaired_test(folder):
     code, text = run(folder, COMMANDS[0])
     assert code == 1 and table in text, text
 
-    busy, count = (line.strip() for line in re.findall(r"^   ```verilog\n(.*?)\n   ```", README, re.M | re.S))
+    [new] = re.findall(r"^   ```verilog\n(.*?)\n   ```", README, re.M | re.S)
     bench = folder / "example" / "test.v"
     lines = bench.read_text().splitlines()
     first = next(i for i, line in enumerate(lines) if "if (done) pulses = pulses + 1;" in line)
-    lines.insert(first + 1, " " * 8 + busy)
-    second = next(i for i, line in enumerate(lines) if "if (count == 0)" in line)
-    lines[second] = " " * 4 + count
+    lines[first + 1:first + 1] = [" " * 8 + line.strip() for line in new.splitlines()]
+    del lines[next(i for i, line in enumerate(lines) if "if (count == 0)" in line)]
     bench.write_text("\n".join(lines) + "\n")
     assert lines[1:] == (folder / "example" / "better_test.v").read_text().splitlines()[1:]
     code, text = run(folder, COMMANDS[0])

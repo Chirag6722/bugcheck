@@ -103,17 +103,16 @@ Each output was broken in three ways: "flipped" (each 0 becomes a 1, and each 1 
 
 Open the file `test.v` in the folder `example`: click on it with the right mouse button, choose "Open with", and then a text editor. Change two places, and copy the lines exactly. Only the spaces at the start of a line do not matter.
 
-1. Find the line `if (done) pulses = pulses + 1;`. Add this new line below it. It says: `busy` must be 1 while the timer runs, and 0 after that. If not, the test fails. (It says 9 and not 10, because the timer has already made its first step when the test looks for the first time.)
+1. Find the line `if (done) pulses = pulses + 1;`. Add these two new lines below it. The test then looks in every step, and not only at the end:
 
    ```verilog
    if (busy !== (i < 9)) $fatal(1, "busy is wrong");
+   if (count !== (i < 9 ? i + 1 : 10)) $fatal(1, "count is wrong");
    ```
 
-2. Find the line that begins with `if (count == 0)`. Put this line in its place. It says: at the end, `count` must be exactly 10.
+   The first line says: `busy` must be 1 while the timer runs, and 0 after that. The second line says: `count` must go up by one in every step until it is 10, and then stay 10. If not, the test fails. (They say 9 and not 10, because the timer has already made its first step when the test looks for the first time.)
 
-   ```verilog
-   if (count !== 10) $fatal(1, "the timer must stop at 10");
-   ```
+2. Find the line that begins with `if (count == 0)`, and delete it. It looked at `count` only once, at the end. Your new line does more.
 
 Save the file, and run the command of step 3 again. Now all three outputs should be `CHECKED`: the test notices every break.
 
@@ -153,8 +152,9 @@ Go to your project folder, and type the path to bugcheck. If you typed `git clon
 ~/bugcheck/friend/bugcheck-report ~/result.json ~/report.html
 ```
 
-- `--file` is one design file.
+- `--file` is one design file. If your files are in folders, start in the folder above them, and type for example `--file rtl/mydesign.v`. If you have several design files, start bugcheck once for each, with the same test command.
 - `--test` is the command that you type in this folder to run your tests. **It must end with an error when a test fails.** In Verilog, let the test call `$fatal(1, "what is wrong")`. A test that only prints "FAIL" is not enough. Join steps with `&&`, not with `;`.
+- `--json` is the result file. It must be outside your project folder. After a change, choose a new name, such as `result2.json`, in both lines. bugcheck never writes over old results.
 - If the file has several modules, add `--module NAME`.
 - If your tests need a Python environment, for example for cocotb, activate it first.
 
@@ -162,7 +162,6 @@ Go to your project folder, and type the path to bugcheck. If you typed `git clon
 
 ## The page with the results
 
-- **The result file must be outside your project folder,** or bugcheck refuses it.
 - **The first sentence of the page can count too few outputs.** It counts outputs with `NOT CHECKED` and `PARTLY CHECKED`. But an output with `CAN'T TELL` can be wrong too. The numbers directly below the sentence are complete, so look at them.
 - **`bugcheck-report` writes over the page file that you name,** here `report.html`, also if it is another file of yours.
 - **The page shows your test command exactly as you typed it.** So never write a password in it.
@@ -180,7 +179,7 @@ Go to your project folder, and type the path to bugcheck. If you typed `git clon
 
 Each break has a word too: `failed` (a test failed, good), `passed` (nobody noticed, also in a second run), `did not end` (bugcheck stopped the simulation after about 2.7 to 3 times its normal simulated time, and no test had failed), `no change` (the output has this value all the time anyway) and `can't tell`.
 
-**You will probably see this reason:** `noticed only when the design itself also saw the wrong value`. It comes when the design also uses the output inside, for example a counter that is an output. Your tests passed while only the outside saw the wrong value. When the design used the wrong value too, a test failed, or the simulation only did not end. The reason says "noticed" for both. **So this output can be a gap too:** maybe no test looks at it. Look if a test reads this output and compares it with the right value. If not, add such a check.
+**You will probably see this reason:** `noticed only when the design itself also saw the wrong value`. **What to do:** let your test compare this output itself with the right value, in every step. Then the answer can become `CHECKED`. The reason comes when the design also uses the output inside, for example a counter that is an output. Your tests passed while only the outside saw the wrong value, so maybe no test looks at this output. When the design used the wrong value too, a test failed, or the simulation only did not end. The reason says "noticed" for both.
 
 **Two answers need your own look:**
 
@@ -193,6 +192,7 @@ The exit code is 0 if every output is `CHECKED`, 1 if the tests missed something
 
 ## What bugcheck cannot do
 
+- **It cannot tell you if your design is right.** bugcheck checks your tests, not your design. If the design has a mistake and the test expects the same mistake, everything is `CHECKED`.
 - **`CHECKED` does not mean fully checked.** bugcheck breaks the whole output, all the time. A smaller mistake can still slip through.
 - **Tests must not share things outside the project folder,** such as a file in `/tmp` or a network port. Two copies run at the same time. If yours do, add `--jobs 1`.
 - **Use only paths inside the project.** With the full path of your real project, your tests would read or write there and not in the copy. If a link in your project leads outside, to a place where you may write, bugcheck stops before it runs your tests.
@@ -200,6 +200,7 @@ The exit code is 0 if every output is `CHECKED`, 1 if the tests missed something
 - **If your test bench counts every change of an output that has a start value,** for example with `always @(led)`, bugcheck can say `failed` for "flipped" although your tests would not notice it. Then `CHECKED` can be too good. A bench that compares the value after a clock edge does not have this problem.
 - **If some bits of an output have no value (`X`) while others have one,** a missed "flipped" gets `can't tell`. This can happen before a reset.
 - **`no change` can be wrong in two rare cases,** if your tests wait for exactly that moment: an output that has no value (`X`) at first and then 1 for ever ("stuck at 1"), and an output that is 1 only for a moment without any length ("stuck at 0"). Your tests would notice the break, but the table does not count it.
+- **Designs written in Python (Migen, LiteX, Amaranth) do not work with bugcheck yet.** Their tests often use no Verilog file at all, or make a new one each time, so a change by bugcheck does not reach them.
 - **If your test bench writes to an output of the module itself,** such as `dut.y = 1;`, there is no answer for this file.
 - It cannot break `inout` pins, arrays, custom types, and outputs inside an `` `ifdef ``. They get `CAN'T TELL`. An output that is sometimes released (`Z`) often gets no clear answer.
 - If a test gives up without an error and in unusual words, such as "got 0, expected 1", bugcheck takes that as passed. It knows words such as "error", "failed" and "timeout", on the screen and in files inside the project. If it finds one, the break gets `can't tell` and not `failed`, because your test command itself ended without an error.

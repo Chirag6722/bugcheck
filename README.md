@@ -37,7 +37,7 @@ This checks a small timer that comes with bugcheck. It has three outputs, and it
 
 The test command runs inside a copy of the project folder, here `example`. So it says only `timer.v`. While it runs, you read "They fail, so they use it". That is good news: the test noticed a deliberate error, so it really uses this design file.
 
-Open `report.html` in your browser. It is in the folder `friend`. It should say **1 NOT CHECKED, 1 PARTLY CHECKED, 1 CHECKED**: nobody looks at the output `busy`, and `count` is only partly checked. [This page](https://github.com/Chirag6722/bugcheck/blob/main/friend/README.md#step-4-repair-the-test) shows how two lines repair the test.
+Open `report.html` in your browser. It is in the folder `friend`. It should say **1 NOT CHECKED, 1 PARTLY CHECKED, 1 CHECKED**: nobody looks at the output `busy`, and `count` is only partly checked. [This page](https://github.com/Chirag6722/bugcheck/blob/main/friend/README.md#step-4-repair-the-test) shows how two new lines repair the test.
 
 In the table that bugcheck prints, `passed` is the bad word: the output was wrong, and the test did not notice it. `failed` means that the test noticed it.
 
@@ -54,9 +54,9 @@ Go to your project folder, and type the path to bugcheck. If you typed `git clon
 ~/bugcheck/friend/bugcheck-report ~/result.json ~/report.html
 ```
 
-- `--file` is one design file. If it has several modules, add `--module NAME`.
+- `--file` is one design file, for example `rtl/mydesign.v`. If it has several modules, add `--module NAME`. If you have several design files, start bugcheck once for each, with the same test command.
 - `--test` is the command that you type in this folder to run your tests.
-- `--json` is the result file. It must be outside your project folder.
+- `--json` is the result file. It must be outside your project folder. After a change, choose a new name, such as `result2.json`.
 - **The test command must end with an error when a test fails.** In Verilog, let the test call `$fatal(1, "what is wrong")`. A test that only prints "FAIL" is not enough.
 - **Use only paths inside the project.** If your tests use the full path of the real project, such as `/home/me/mychip/build`, [they can still write there](https://github.com/Chirag6722/bugcheck/blob/main/docs/details.md#limits), and not in the copy.
 - **If your tests need Python packages,** for example cocotb, first activate the Python environment in which they run. It needs Python 3.10 or newer. You can also install bugcheck there, with `pip install -e ~/bugcheck`, or with `uv pip install -e ~/bugcheck` if uv made the environment. Then the commands are only `bugcheck` and `bugcheck-report`.
@@ -83,10 +83,12 @@ If the tests still pass with a deliberate error in the design file, it says `NOT
 
 ## The most important limits
 
+- **bugcheck checks your tests, not your design.** If the design has a mistake and the test expects the same mistake, everything is `CHECKED`.
 - **`CHECKED` does not mean fully checked.** bugcheck breaks the whole output, all the time. A smaller mistake can still slip through.
 - **An output that never changes in your tests is not fully tested.** For example, an error signal stays off all the time. Then a chip that never reports an error would still pass. The table says `no change` for this break, and it does not count.
 - **Tests must not share things outside the project folder**, such as a network port. Two copies run at the same time. If yours do, add `--jobs 1`.
 - It cannot break `inout` pins, arrays, custom types, or outputs inside an `` `ifdef ``. They get `CAN'T TELL`.
+- Designs written in Python (Migen, LiteX, Amaranth) do not work with bugcheck yet. Their tests often use no Verilog file at all, or make a new one each time, so a change by bugcheck does not reach them.
 - It has been tried only with Icarus Verilog 12 and Verilator 5.020.
 - **Only with Verilator:** bugcheck cannot know if a test waits for ever or is only slow. This break then counts as `can't tell`.
 - **Only with cocotb before version 2, started with `make`:** it ends without an error even if a test failed. bugcheck then reads cocotb's results file. Give every test its own file, with "results" in its name and ending in `.xml`, inside the project, and do not hide the output. Otherwise bugcheck can say `NOT CHECKED` although a test failed.

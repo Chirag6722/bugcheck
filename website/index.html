@@ -72,27 +72,27 @@
 <span class="row"><i>  count   </i><i><b class="ok">CHECKED</b>  </i><i><b class="ok">failed</b>   </i><i><b class="ok">failed</b>      </i><i><b class="ok">failed</b></i></span></code></pre>
     </div>
     <div class="repair">
-      <h3>Two lines repair the test</h3>
-      <p>We added one check for <code>busy</code> and made the one for <code>count</code> exact. Then we ran bugcheck again.</p>
-      <pre tabindex="0" aria-label="The two lines that change in the test"><code id="diff">  if (done) pulses = pulses + 1;
+      <h3>Two new lines repair the test</h3>
+      <p>We added one check for <code>busy</code> and one for <code>count</code>. They look in every step, and not only at the end. Then we ran bugcheck again.</p>
+      <pre tabindex="0" aria-label="The lines that change in the test"><code id="diff">  if (done) pulses = pulses + 1;
 <ins>+ if (busy !== (i &lt; 9)) $fatal(1, "busy is wrong");</ins>
+<ins>+ if (count !== (i &lt; 9 ? i + 1 : 10)) $fatal(1, "count is wrong");</ins>
 
-<del>- if (count == 0) $fatal(1, "the timer did not count");</del>
-<ins>+ if (count !== 10) $fatal(1, "the timer must stop at 10");</ins></code></pre>
+<del>- if (count == 0) $fatal(1, "the timer did not count");</del></code></pre>
     </div>
   </div>
   <p class="small">“passed” is the bad word here: the output was wrong, and the test did not notice it. “failed” means that the test noticed it. Both results are copied from real runs. <a class="whole" href="sample-report.html">Open the whole report</a></p>
 </section>
 
 <section id="install">
-  <h2>Install in three steps</h2>
+  <h2>Start in four steps</h2>
   <ol class="steps">
     <li>
       <div><h3>Install two programs</h3>
       <p>You need Linux, Python 3.10 or newer, and Icarus Verilog, the program that plays the chip. On Ubuntu:</p></div>
       <div class="command"><pre tabindex="0" aria-label="The two commands that install the programs"><code>sudo apt update
 sudo apt install python3 iverilog</code></pre></div>
-      <p class="small">We tried this with new, empty systems of Ubuntu 24.04 and 26.04, but not on a real new computer. It took less than a minute.</p>
+      <p class="small">If it asks “Do you want to continue?”, type y. We tried this with new, empty systems of Ubuntu 24.04 and 26.04, but not on a real new computer. It took less than a minute.</p>
     </li>
     <li>
       <div><h3>Get bugcheck</h3>
@@ -103,8 +103,15 @@ cd bugcheck/friend</code></pre></div>
     </li>
     <li>
       <div><h3>Try it with the timer</h3>
-      <p>After a few seconds you see the same table as below. <a href="https://github.com/Chirag6722/bugcheck/blob/main/friend/README.md">This page</a> explains the rest, step by step.</p></div>
+      <p>After a few seconds you see the same table as below. <a href="https://github.com/Chirag6722/bugcheck/blob/main/friend/README.md">This page</a> explains it for beginners, step by step.</p></div>
       <div class="command"><pre tabindex="0" aria-label="The command that starts bugcheck"><code id="command">./bugcheck --project example --file timer.v --test "iverilog -g2012 -o sim timer.v test.v &amp;&amp; vvp -n sim"</code></pre></div>
+    </li>
+    <li>
+      <div><h3>Use it on your own design</h3>
+      <p>Go to your project folder, and use the names of your own files. The test must end with an error if something is wrong, for example with <code>$fatal</code>. The second line makes <a href="sample-report.html">a report like this</a>.</p></div>
+      <div class="command"><pre tabindex="0" aria-label="The two commands for your own design"><code id="own">~/bugcheck/friend/bugcheck --project . --file mydesign.v --test "iverilog -g2012 -o sim mydesign.v mytest.v &amp;&amp; vvp -n sim" --json ~/result.json
+~/bugcheck/friend/bugcheck-report ~/result.json ~/report.html</code></pre></div>
+      <p class="small">If you typed <code>git clone</code> in another folder than your home folder, change <code>~/bugcheck</code>. A design file in a folder: <code>--file rtl/mydesign.v</code>. Several design files: start bugcheck once for each, with the same test command. After a change, choose a new name for the result.</p>
     </li>
   </ol>
   <div class="careful">
@@ -157,7 +164,7 @@ cd bugcheck/friend</code></pre></div>
     <li><h3>Copy</h3><p>bugcheck copies your project. Everything below happens in the copy.</p><p class="else">If a link leads out of the copy, to a place where you may write, it stops.</p></li>
     <li><h3>The good design</h3><p>Your tests run on the design as it is. They must pass.</p><p class="else">If they fail, there is no answer.</p></li>
     <li><h3>A deliberate error</h3><p>bugcheck puts an error into the design file. Now your tests must fail.</p><p class="else">If they still pass, they do not use this file, or the command hides the failure. bugcheck then stops and says so.</p></li>
-    <li><h3>The breaks</h3><p>It breaks each output in three ways: every bit flipped, stuck at 0, and stuck at 1.</p><p class="else">If your tests pass although the output was wrong, this break is missed. If the design uses this output itself, bugcheck breaks it there too. If your tests fail or do not end only then, it says <code>can't tell</code>.</p></li>
+    <li><h3>The breaks</h3><p>It breaks each output in three ways: every bit flipped, stuck at 0, and stuck at 1. Stuck at 1 means: every bit is 1.</p><p class="else">If your tests pass although the output was wrong, this break is missed. If the design uses this output itself, bugcheck breaks it there too. If your tests fail or do not end only then, it says <code>can't tell</code>. An example: a counter that is an output, and that the design also reads itself.</p></li>
     <li><h3>Once more, alone</h3><p>Each missed break runs again, with nothing beside it.</p><p class="else">If the second run says something else, this break counts as <code>can't tell</code>.</p></li>
     <li><h3>The good design again</h3><p>If your tests noticed a break, the good design runs again. It must still pass.</p><p class="else">If it fails, there is no answer.</p></li>
     <li><h3>The answer</h3><p>Each output gets one of five answers.</p></li>
@@ -174,11 +181,12 @@ cd bugcheck/friend</code></pre></div>
 <section id="limits">
   <h2>What it cannot tell you</h2>
   <ul class="limits">
+    <li><h3>If your design is right</h3><p>bugcheck checks your tests, not your design. If the design has a mistake and the test expects the same mistake, everything is <code>CHECKED</code>.</p></li>
     <li><h3>If a test is perfect</h3><p><code>CHECKED</code> does not mean fully checked. A small mistake, or one that comes only now and then, can still slip through.</p></li>
     <li><h3>Something about every pin</h3><p>It cannot break <code>inout</code> pins, arrays, custom types, or outputs inside an <code>`ifdef</code>. They get <code>CAN'T TELL</code>.</p></li>
     <li><h3>If it works everywhere</h3><p>We tried it only on Linux, with Icarus Verilog 12 and Verilator 5.020. With Verilator, bugcheck cannot know if a test waits for ever or is only slow. This break then counts as <code>can't tell</code>.</p></li>
     <li><h3>Much about a still signal</h3><p>An error signal that stays off in your tests is not fully tested. A chip that never reports an error would still pass. The table then says <code>no change</code>.</p></li>
-    <li><h3>A whole chip at once</h3><p>One run checks one module in one file. The design must be Verilog.</p></li>
+    <li><h3>A whole chip at once</h3><p>One run checks one module in one file. The design must be Verilog. Designs written in Python (Migen, LiteX, Amaranth) do not work yet.</p></li>
     <li><h3>The truth about shaky tests</h3><p>Your tests must always give the same result. They must share nothing outside the project folder, such as a network port.</p></li>
   </ul>
   <p class="small"><a href="https://github.com/Chirag6722/bugcheck/blob/main/docs/details.md#limits">All limits</a></p>

@@ -50,7 +50,7 @@ Your test command must end with an error when a test fails, like `pytest` does. 
 
 Before it breaks any output, bugcheck asks a simpler question: do your tests use this design file at all? It puts a deliberate error in the file, in a copy. If your tests still pass, it stops there and says `NOT USED BY THIS TEST`. This also shows that your test command can report a failure. If the real time runs out here, bugcheck goes on. But if later no break is `failed` and at least one is `passed`, there is no answer.
 
-To ask only this question, add `--used-only`. That also works for a file without outputs, like a header.
+To ask only this question, add `--used-only`. That also works for a file without outputs, like a header. Type this example in the folder `friend`:
 
 ```bash
 ./bugcheck --project example --file timer.v --test "iverilog -g2012 -o sim timer.v test.v && vvp -n sim" --used-only
@@ -110,6 +110,7 @@ A design can check itself, with assertions or with a part that only watches. The
 - **bugcheck sends each output through one more signal.** In Icarus Verilog 12, the good copy still changes in exactly the same step as your design. We measured that with 1,200 small designs. So a test that looks at one output in the moment in which another one changes sees the right broken value. For "flipped" there are two ways to write the mistake, and the second one comes a tiny step later. So `passed` counts only if your tests miss both.
 - **An open drain output often gets no clear answer.** Such an output is only 0 or released (`Z`), and a pull-up outside makes the 1. Inside the module bugcheck never sees a 1, so it does not try "stuck at 0". It then says `can't tell` for this break, with the reason. The same is true for an output that is only 1 or released. Verilator does not know `Z`, so there bugcheck cannot see that an output was released. In the one example that we tried with Verilator, bugcheck gave no answer, because the test already failed in its good copy.
 - It cannot break `inout` pins, arrays, custom types, or outputs inside an `` `ifdef ``. It lists them as `CAN'T TELL`.
+- **Designs written in Python (Migen, LiteX, Amaranth) do not work with bugcheck yet.** Their tests often use no Verilog file at all, or make a new one each time, so a change by bugcheck does not reach them. Then there is no answer. bugcheck says for example "the tests pass even with a deliberate error in every design file", or that the tests write the file themselves.
 - It has been tried with Icarus Verilog 12 and Verilator 5.020.
 
 ## Save the results and make a page
@@ -151,6 +152,8 @@ bugcheck cannot know what a signal is for, or which problem is the most serious 
   "notes": ["Anything else that a reader must know."]
 }
 ```
+
+Put this file next to your result file. For the example of the README, that is the folder `friend`. There, type:
 
 ```bash
 ./bugcheck-report result.json report.html --texts texts.json

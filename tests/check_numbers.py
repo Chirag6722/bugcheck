@@ -170,15 +170,15 @@ class Run:
 
 
 def changes():
-    """The lines that better_test.v changes in test.v (not the comment on top), and how many are new and how many replaced."""
+    """The lines that better_test.v changes in test.v (not the comment on top), and the new ones."""
     old, new = ((ROOT / "friend/example" / name).read_text(encoding="utf-8").split("\n")[1:] for name in ("test.v", "better_test.v"))
-    parts, count = [], {"insert": 0, "replace": 0, "delete": 0}
+    parts, added = [], []
     for what, a, b, c, d in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
         if what != "equal":
-            count[what] += max(b - a, d - c)
+            added += new[c:d]
             parts.append("\n".join([f"  {old[a - 1].strip()}"] * (what == "insert") + [f"- {line.strip()}" for line in old[a:b]]
                                    + [f"+ {line.strip()}" for line in new[c:d]]))
-    return "\n\n".join(parts), count["insert"], count["replace"], sum(count.values())
+    return "\n\n".join(parts), added
 
 
 def sample_report():
@@ -219,12 +219,13 @@ class Facts:
         outputs = word(len(timer.outputs))
         not_checked, partly = one(timer.names("NOT CHECKED"), "timer.json, NOT CHECKED"), one(timer.names("PARTLY CHECKED"), "PARTLY CHECKED")
         counts = [str(len(timer.names(result))) for result in ("NOT CHECKED", "PARTLY CHECKED", "CHECKED")]
-        diff, new, replaced, lines = changes()
+        diff, added = changes()
         picture = (ROOT / "website/preview.png").read_bytes()  # a PNG file has its width and height near the beginning
         wide, high = (str(int.from_bytes(picture[at:at + 4], "big")) for at in (16, 20))
         self.diff, self.before, self.after = diff, "\n".join(timer.table), "\n".join(repaired.table)
         self.terminal = timer.terminal
         self.command = find(r'^(\./bugcheck --project example .*" *)$', "friend/README.md")
+        self.own = find(r"^(~/bugcheck/friend/bugcheck .*\n~/bugcheck/friend/bugcheck-report .*)$", README)
         self.sample = sample_report()
         self.install = find(r"^(sudo apt update\nsudo apt install python3 iverilog)$", "friend/README.md")
         self.clone = find(r"^(sudo apt install git\ngit clone .*\ncd bugcheck/friend)$", "friend/README.md")
@@ -258,7 +259,7 @@ class Facts:
             (README, "nobody looks at the output `{}`, and `{}` is only partly checked.", [not_checked, partly], timer_log),
             (README, "friend/README.md#step-{}-repair-the-test)", [find(r"^## Step (\d+): repair the test$", "friend/README.md")],
              "friend/README.md"),
-            (README, "shows how {} lines repair the test", [word(lines)], "test.v and better_test.v"),
+            (README, "shows how {} new lines repair the test", [word(len(added))], "test.v and better_test.v"),
             (README, "## The {} answers", [word(len(report_page.RESULTS))], "report_page.py, RESULTS"),
             (README, "- \"{}\": let your test compare this output itself", [example["reason"]], from_logs),
             (README, "such as a network port. {} copies run at the same time.", [word(jobs).capitalize()], "cli.py, --jobs"),
@@ -267,10 +268,10 @@ class Facts:
 
             (INDEX, "It has {} outputs, and its test passes. bugcheck found that nobody checks {} of them, and that another {} is only partly "
              "checked.", [outputs, word(int(counts[0])), word(int(counts[1]))], timer_log),
-            (INDEX, "<h3>{} lines repair the test</h3>", [word(lines).capitalize()], "test.v and better_test.v"),
-            (INDEX, "We added {} check for {} and made the {} for {} exact.", [word(new), not_checked, word(replaced), partly],
+            (INDEX, "<h3>{} new lines repair the test</h3>", [word(len(added)).capitalize()], "test.v and better_test.v"),
+            (INDEX, "We added {} check for {} and {} for {} . They look in every step",
+             [part for name in (not_checked, partly) for part in (word(sum(f"if ({name} " in line for line in added)), name)],
              "test.v and better_test.v"),
-            (INDEX, "\"The {} lines that change in the test\"", [word(lines)], "test.v and better_test.v"),
             (INDEX, "the test noticed it. {} results are copied from real runs.", ["Both" if self.before != self.after else "The"], "the logs of the timer"),
             (INDEX, "It runs your tests about {} times for each output, {} at a time. If {} test run takes {} seconds, {} outputs need "
              "about {} minutes. If your tests miss a lot, it can be {} minutes or more.", minutes, "cli.py, --jobs, and the other numbers in this sentence"),
@@ -282,7 +283,8 @@ class Facts:
             (INDEX, "<div class=\"state before\"> <p class=\"count\"><b>{} of {}</b> outputs checked</p>", [counts[2], str(len(timer.outputs))], timer_log),
             (INDEX, "<div class=\"state after\"> <p class=\"count\"><b>{} of {}</b> outputs checked</p>",
              [str(len(repaired.names("CHECKED"))), str(len(repaired.outputs))], "tests/saved/timer-repaired.json"),
-            (INDEX, "breaks each output in {} ways: every bit {}, {}, and {}.</p>", [word(len(breaks)), *breaks], parts),
+            (INDEX, "breaks each output in {} ways: every bit {}, {}, and {}. Stuck at {} means: every bit is {}.</p>",
+             [word(len(breaks)), *breaks, *breaks[2][-1] * 2], parts),
             (INDEX, "of {} answers.</p>", [word(len(report_page.RESULTS))], "report_page.py, RESULTS"),
             (INDEX, "We have tried Icarus Verilog {} and Verilator {}, and no other.", [icarus, verilator], from_logs),
             (INDEX, "Install {} programs", [word(programs)], "friend/README.md"),
@@ -323,7 +325,13 @@ NOT_A_RESULT = [
     (README, "sudo apt install python3 git iverilog", "the name of the program is python3"),
     (README, "## Your first report", SPEECH),
     (README, "first activate the Python environment", SPEECH),
-    (README, "`--file` is one design file.", HOW),
+    (README, "`--file` is one design file, for example", HOW),
+    (README, "start bugcheck once for each, with the same", HOW),
+    (README, "such as `result2.json`.", "a file name that the reader types"),
+    (README, "or make a new one each time", SPEECH),
+    (INDEX, "The second line makes", SPEECH),
+    (INDEX, "\"The two commands for your own design\"", SPEECH),
+    (INDEX, "start bugcheck once for each, with the same", HOW),
     (README, "iverilog -g2012 -o sim mydesign.v", "an example that the reader changes"),
     (README, "`$fatal(1, \"what is wrong\")`", "a line of Verilog that the reader types"),
     (README, "after about twice the normal time.", HOW),
@@ -438,12 +446,13 @@ class Check:
         for sentence, form in facts.from_the_word:
             self.claim(BOARD, sentence, [form(len(played))], "the length of the word on the board")
         steps = re.search(r'(?s)<ol class="steps">(.*?)</ol>', self.pages[INDEX])
-        self.claim(INDEX, "<h2>Install in {} steps</h2>", [word(steps[1].count("<li>") if steps else 0)], "the list below it")
+        self.claim(INDEX, "<h2>Start in {} steps</h2>", [word(steps[1].count("<li>") if steps else 0)], "the list below it")
         self.block(INDEX, r'<code id="terminal">(.*?)</code>', facts.terminal, "tests/saved/timer.log")
         self.block(INDEX, r'<code id="diff">(.*?)</code>', facts.diff, "friend/example")
         self.block(INDEX, r'<code id="before">(.*?)</code>', facts.before, "tests/saved/timer.log")
         self.block(INDEX, r'<code id="after">(.*?)</code>', facts.after, "tests/saved/timer-repaired.log")
         self.block(INDEX, r'<code id="command">(.*?)</code>', facts.command, "friend/README.md")
+        self.block(INDEX, r'<code id="own">(.*?)</code>', facts.own, "README.md")
         self.block(INDEX, r"<code>(sudo apt .*?)</code>", facts.install, "friend/README.md")
         self.block(INDEX, r"<code>(sudo apt install git\b.*?)</code>", facts.clone, "friend/README.md")
         self.sample()
