@@ -3,125 +3,200 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>bugcheck: would your test notice a broken output?</title>
-<meta name="description" content="bugcheck breaks the outputs of a chip design in a copy and shows which ones your tests do not check.">
+<title>bugcheck: does your chip test really catch bugs?</title>
+<meta name="description" content="bugcheck breaks the outputs of a Verilog module in a copy, runs your tests, and shows which outputs they do not check.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://chirag6722.github.io/bugcheck/">
 <meta property="og:title" content="Does your chip test really catch bugs?">
-<meta property="og:description" content="Finds the outputs of a Verilog design that your tests don't check.">
+<meta property="og:description" content="Finds outputs of a Verilog design that your tests don't check.">
 <meta property="og:image" content="https://chirag6722.github.io/bugcheck/preview.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A ladybird sits on a copper line of a green circuit board. Behind it, the light on the line is red.">
+<meta property="og:image:alt" content="A ladybird sits on a copper line of a green circuit board. Behind it, the line glows red.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<a class="skip" href="#what">Go past the board, to the text</a>
-<header>
-  <h1><strong>bugcheck</strong> shows which outputs of your chip design your tests do not check.</h1>
-  <nav aria-label="On this page"><a href="#what">What it does</a> <a href="#report">Report</a> <a href="#repair">Repair</a> <a href="#limits">Limits</a> <a href="#install">Install</a> <a href="https://github.com/Chirag6722/bugcheck">GitHub</a></nav>
+<a class="skip" href="#result">Go past the board, to the text</a>
+<header id="top">
+  <div class="bar">
+    <a class="name" href="#top">bugcheck</a>
+    <nav aria-label="On this page"><a href="#result">Result</a> <a href="#install">Install</a> <a href="#how">How it decides</a> <a href="#limits">Limits</a> <a href="#questions">Questions</a> <a href="https://github.com/Chirag6722/bugcheck">GitHub</a></nav>
+  </div>
+  <div class="hero">
+    <h1>Does your chip test really catch bugs?</h1>
+    <p>bugcheck breaks the outputs of a Verilog module in a copy, and runs your own tests. Then it shows which outputs they do not check.</p>
+    <p class="do"><a class="button" href="#board">Plant a bug</a> <a class="button plain" href="#install">Install</a></p>
+  </div>
+  <div class="viewer" role="img" aria-label="Signal lines. The output named busy, as it should be. The same output, broken on purpose: on where it should be off, and off where it should be on. The test still says: passed.">
+    <p><code>busy</code><svg class="wave right" viewBox="0 0 320 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 21H40V3H240V21H320"/></svg></p>
+    <p><code>busy, broken</code><svg class="wave wrong" viewBox="0 0 320 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3H40V21H240V3H320"/></svg></p>
+    <p><code>the test</code><span class="says">passed anyway</span></p>
+  </div>
 </header>
 
 <!-- ===== THE 3D BOARD: board.html. Without 3D its table still works, and all texts below do not need it ===== -->
-<iframe class="board" src="board.html" title="A 3D circuit board that shows what bugcheck found"></iframe>
+<iframe class="board" id="board" src="board.html" title="A 3D circuit board that shows what bugcheck found"></iframe>
 <noscript><p class="noscript">The board needs JavaScript. Everything below works without it.</p></noscript>
 
 <main>
-<section id="what">
-  <h2>What bugcheck does</h2>
-  <ol class="three">
-    <li>
-      <svg viewBox="0 0 300 88" role="img" aria-label="The output named busy, as it should be: off, then on for a while, then off again.">
-        <text x="0" y="14">busy</text><path class="right" d="M0 70H60V30H230V70H300"/>
-      </svg>
-      <p>A chip sends out signals, called outputs, and a test should fail when one of them is wrong.</p>
-    </li>
-    <li>
-      <svg viewBox="0 0 300 88" role="img" aria-label="The same output, broken on purpose: on where it should be off, and off where it should be on.">
-        <text x="0" y="14">busy, broken</text><path class="ghost" d="M0 70H60V30H230V70H300"/><path class="wrong" d="M0 30H60V70H230V30H300"/>
-      </svg>
-      <p>bugcheck copies the design of the chip, breaks one output on purpose, and runs your test again.</p>
-    </li>
-    <li>
-      <svg viewBox="0 0 300 88" role="img" aria-label="The test passed, although the output was broken. The result is: not checked.">
-        <text x="0" y="14">your test</text><text class="big" x="0" y="50">passed</text><path class="wrong" d="M128 30l22 22M150 30l-22 22"/><text class="miss" x="0" y="78">busy is NOT CHECKED</text>
-      </svg>
-      <p>If the test still passes, nobody checks that output well enough, and bugcheck tells you so.</p>
-    </li>
-  </ol>
-</section>
-
-<section id="report">
-  <h2>A sample report</h2>
-  <p>We made a small timer as an example. It has three outputs, and its test passes. bugcheck found that nobody checks one of them, and that another one is only half checked.</p>
-  <div class="peek">
-    <iframe src="sample-report.html" title="The beginning of the sample report for the timer" tabindex="-1" scrolling="no"></iframe>
-    <a class="button" href="sample-report.html">Open the whole report</a>
-  </div>
-</section>
-
-<section id="repair">
-  <h2>Two lines repair the test</h2>
-  <p>We added one check for <code>busy</code> and made the one for <code>count</code> exact. Then we ran bugcheck again.</p>
-  <pre tabindex="0" aria-label="The two lines that change in the test"><code id="diff">  if (done) pulses = pulses + 1;
+<section id="result">
+  <h2>This test passes. Look what it misses.</h2>
+  <p>We made a small timer as an example. It has three outputs, and its test passes. bugcheck found that nobody checks one of them, and that another one is only partly checked.</p>
+  <div class="card">
+    <fieldset class="switch"><legend>Show the timer with</legend>
+      <label><input type="radio" name="test" value="before" checked><span>its test</span></label><label><input type="radio" name="test" value="after"><span>the repaired test</span></label>
+    </fieldset>
+    <div class="state before">
+      <p class="count"><b>1 of 3</b> outputs checked</p>
+      <ul class="signals">
+        <li class="bad"><code>busy</code><svg class="wave " viewBox="0 0 320 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 21H40V3H240V21H320"/></svg><span>NOT CHECKED</span></li>
+        <li class="ok"><code>done</code><svg class="wave " viewBox="0 0 320 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 21H240V3H260V21H320"/></svg><span>CHECKED</span></li>
+        <li class="bad"><code>count</code><svg class="wave " viewBox="0 0 320 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3H38L42 21H58L62 3H78L82 21H98L102 3H118L122 21H138L142 3H158L162 21H178L182 3H198L202 21H218L222 3H238L242 21H320M0 21H38L42 3H58L62 21H78L82 3H98L102 21H118L122 3H138L142 21H158L162 3H178L182 21H198L202 3H218L222 21H238L242 3H320"/></svg><span>PARTLY CHECKED</span></li>
+      </ul>
+      <pre tabindex="0" aria-label="What bugcheck printed for the first test"><code id="before"><span class="row"><i>  output  </i><i>result          </i><i>flipped  </i><i>stuck at 0  </i><i>stuck at 1</i></span>
+<span class="row"><i>  busy    </i><i><b>NOT CHECKED</b>     </i><i><b>passed</b>   </i><i><b>passed</b>      </i><i><b>passed</b></i></span>
+<span class="row"><i>  done    </i><i><b class="ok">CHECKED</b>         </i><i><b class="ok">failed</b>   </i><i><b class="ok">failed</b>      </i><i><b class="ok">failed</b></i></span>
+<span class="row"><i>  count   </i><i><b>PARTLY CHECKED</b>  </i><i><b>passed</b>   </i><i><b class="ok">failed</b>      </i><i><b>passed</b></i></span></code></pre>
+    </div>
+    <div class="state after">
+      <p class="count"><b>3 of 3</b> outputs checked</p>
+      <ul class="signals">
+        <li class="ok"><code>busy</code><svg class="wave " viewBox="0 0 320 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 21H40V3H240V21H320"/></svg><span>CHECKED</span></li>
+        <li class="ok"><code>done</code><svg class="wave " viewBox="0 0 320 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 21H240V3H260V21H320"/></svg><span>CHECKED</span></li>
+        <li class="ok"><code>count</code><svg class="wave " viewBox="0 0 320 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3H38L42 21H58L62 3H78L82 21H98L102 3H118L122 21H138L142 3H158L162 21H178L182 3H198L202 21H218L222 3H238L242 21H320M0 21H38L42 3H58L62 21H78L82 3H98L102 21H118L122 3H138L142 21H158L162 3H178L182 21H198L202 3H218L222 21H238L242 3H320"/></svg><span>CHECKED</span></li>
+      </ul>
+      <pre tabindex="0" aria-label="What bugcheck printed for the repaired test"><code id="after"><span class="row"><i>  output  </i><i>result   </i><i>flipped  </i><i>stuck at 0  </i><i>stuck at 1</i></span>
+<span class="row"><i>  busy    </i><i><b class="ok">CHECKED</b>  </i><i><b class="ok">failed</b>   </i><i><b class="ok">failed</b>      </i><i><b class="ok">failed</b></i></span>
+<span class="row"><i>  done    </i><i><b class="ok">CHECKED</b>  </i><i><b class="ok">failed</b>   </i><i><b class="ok">failed</b>      </i><i><b class="ok">failed</b></i></span>
+<span class="row"><i>  count   </i><i><b class="ok">CHECKED</b>  </i><i><b class="ok">failed</b>   </i><i><b class="ok">failed</b>      </i><i><b class="ok">failed</b></i></span></code></pre>
+    </div>
+    <div class="repair">
+      <h3>Two lines repair the test</h3>
+      <p>We added one check for <code>busy</code> and made the one for <code>count</code> exact. Then we ran bugcheck again.</p>
+      <pre tabindex="0" aria-label="The two lines that change in the test"><code id="diff">  if (done) pulses = pulses + 1;
 <ins>+ if (busy !== (i &lt; 9)) $fatal(1, "busy is wrong");</ins>
 
 <del>- if (count == 0) $fatal(1, "the timer did not count");</del>
 <ins>+ if (count !== 10) $fatal(1, "the timer must stop at 10");</ins></code></pre>
-  <div class="pair">
-    <div><h3>Before</h3><pre tabindex="0" aria-label="What bugcheck printed for the first test"><code id="before">  output  result          flipped  stuck at 0  stuck at 1
-  busy    <b>NOT CHECKED</b>     <b>passed</b>   <b>passed</b>      <b>passed</b>
-  done    <b class="ok">CHECKED</b>         <b class="ok">failed</b>   <b class="ok">failed</b>      <b class="ok">failed</b>
-  count   <b>PARTLY CHECKED</b>  <b>passed</b>   <b class="ok">failed</b>      <b>passed</b></code></pre></div>
-    <div><h3>After</h3><pre tabindex="0" aria-label="What bugcheck printed for the repaired test"><code id="after">  output  result   flipped  stuck at 0  stuck at 1
-  busy    <b class="ok">CHECKED</b>  <b class="ok">failed</b>   <b class="ok">failed</b>      <b class="ok">failed</b>
-  done    <b class="ok">CHECKED</b>  <b class="ok">failed</b>   <b class="ok">failed</b>      <b class="ok">failed</b>
-  count   <b class="ok">CHECKED</b>  <b class="ok">failed</b>   <b class="ok">failed</b>      <b class="ok">failed</b></code></pre></div>
+    </div>
   </div>
-  <p class="small">“passed” is the bad word here: the output was wrong, and the test did not notice it. “failed” means that the test noticed it. Both tables are copied from real runs.</p>
-</section>
-
-<section id="limits">
-  <h2>What it cannot tell you</h2>
-  <ul class="limits">
-    <li><h3>If a test is perfect</h3><p><code>CHECKED</code> does not mean fully checked. bugcheck breaks the whole output, all the time, so a smaller mistake can still slip through.</p></li>
-    <li><h3>An answer at once</h3><p>It runs your tests about three times for each output, two at a time. If one test run takes 30 seconds, 20 outputs need about 15 minutes, and more if the tests miss a lot.</p></li>
-    <li><h3>If it works everywhere</h3><p>We tried it only on Linux, with Icarus Verilog 12 and Verilator 5.020.</p></li>
-  </ul>
+  <p class="small">“passed” is the bad word here: the output was wrong, and the test did not notice it. “failed” means that the test noticed it. Both results are copied from real runs. <a class="whole" href="sample-report.html">Open the whole report</a></p>
 </section>
 
 <section id="install">
-  <h2>How to install it</h2>
+  <h2>Install in three steps</h2>
   <ol class="steps">
     <li>
-      <h3>Install two programs</h3>
-      <p>You need Linux, Python 3.10 or newer, and Icarus Verilog, the program that plays the chip. On Ubuntu:</p>
+      <div><h3>Install two programs</h3>
+      <p>You need Linux, Python 3.10 or newer, and Icarus Verilog, the program that plays the chip. On Ubuntu:</p></div>
       <div class="command"><pre tabindex="0" aria-label="The two commands that install the programs"><code>sudo apt update
 sudo apt install python3 iverilog</code></pre></div>
       <p class="small">We tried this with new, empty systems of Ubuntu 24.04 and 26.04, but not on a real new computer. It took less than a minute.</p>
     </li>
     <li>
-      <h3>Get bugcheck</h3>
-      <p>git is the program that downloads it. bugcheck itself needs no installation: it starts from the folder <code>friend</code>.</p>
+      <div><h3>Get bugcheck</h3>
+      <p>git is the program that downloads it. bugcheck itself needs no installation: it starts from the folder <code>friend</code>.</p></div>
       <div class="command"><pre tabindex="0" aria-label="The commands that download bugcheck"><code>sudo apt install git
 git clone https://github.com/Chirag6722/bugcheck
 cd bugcheck/friend</code></pre></div>
     </li>
     <li>
-      <h3>Try it with the timer</h3>
+      <div><h3>Try it with the timer</h3>
+      <p>After a few seconds you see the same table as below. <a href="https://github.com/Chirag6722/bugcheck/blob/main/friend/README.md">This page</a> explains the rest, step by step.</p></div>
       <div class="command"><pre tabindex="0" aria-label="The command that starts bugcheck"><code id="command">./bugcheck --project example --file timer.v --test "iverilog -g2012 -o sim timer.v test.v &amp;&amp; vvp -n sim"</code></pre></div>
-      <p>After a few seconds you see the first table from above. <a href="https://github.com/Chirag6722/bugcheck/blob/main/friend/README.md">This page</a> explains the rest, step by step.</p>
     </li>
   </ol>
   <div class="careful">
     <h3>Careful: it runs your test command on your computer</h3>
     <p>bugcheck starts the test command that you type directly on your computer, many times and with your own rights. Your tests can read your files and use the internet, as if you started them yourself. Use it only with projects that you trust.</p>
   </div>
+  <figure class="terminal">
+    <div class="title"><span>A real run with the timer</span></div>
+    <pre tabindex="0" aria-label="Everything that bugcheck printed in a real run with the timer"><code id="terminal"><span>$ ./bugcheck --project example --file timer.v --test "iverilog -g2012 -o sim timer.v test.v &amp;&amp; vvp -n sim" --json <i>/tmp/result.json</i></span>
+<span data-step="2">Running the tests on the good design...</span>
+<span data-step="3">They pass (0 s). Now with a deliberate error in timer.v...</span>
+<span data-step="4">They fail, so they use it. Now about 9 copies, each with one output broken in one way...</span>
+<span>  busy stuck at 0: <b>passed</b> (0 s)</span>
+<span>  busy flipped: <b>passed</b> (0 s)</span>
+<span>  done flipped: <b class="ok">failed</b> (0 s)</span>
+<span>  busy stuck at 1: <b>passed</b> (0 s)</span>
+<span>  done stuck at 0: <b class="ok">failed</b> (0 s)</span>
+<span>  done stuck at 1: <b class="ok">failed</b> (0 s)</span>
+<span>  count flipped: <b>passed</b> (0 s)</span>
+<span>  count stuck at 0: <b class="ok">failed</b> (0 s)</span>
+<span>  count stuck at 1: <b>passed</b> (0 s)</span>
+<span data-step="5">The tests missed something. Now each miss once more, alone, to be sure: up to 5 more runs...</span>
+<span>  busy flipped, once more: <b>passed</b> (0 s)</span>
+<span>  busy stuck at 0, once more: <b>passed</b> (0 s)</span>
+<span>  busy stuck at 1, once more: <b>passed</b> (0 s)</span>
+<span>  count flipped, once more: <b>passed</b> (0 s)</span>
+<span>  count stuck at 1, once more: <b>passed</b> (0 s)</span>
+<span data-step="6">The tests noticed something. Now the good design once more, to be sure...</span>
+<span>Saved the results in /tmp/result.json</span>
+<span data-step="7">timer.v, module timer: what do the tests do when an output is broken?</span>
+<span></span>
+<span class="row"><i>  output  </i><i>result          </i><i>flipped  </i><i>stuck at 0  </i><i>stuck at 1</i></span>
+<span class="row"><i>  busy    </i><i><b>NOT CHECKED</b>     </i><i><b>passed</b>   </i><i><b>passed</b>      </i><i><b>passed</b></i></span>
+<span class="row"><i>  done    </i><i><b class="ok">CHECKED</b>         </i><i><b class="ok">failed</b>   </i><i><b class="ok">failed</b>      </i><i><b class="ok">failed</b></i></span>
+<span class="row"><i>  count   </i><i><b>PARTLY CHECKED</b>  </i><i><b>passed</b>   </i><i><b class="ok">failed</b>      </i><i><b>passed</b></i></span>
+<span></span>
+<span>"passed" means: the output was wrong, and the tests still passed, also in a second run alone.</span>
+<span></span>
+<span><b>NOT CHECKED</b>: 1 of 3 (busy)</span>
+<span><b>PARTLY CHECKED</b>: 1 of 3 (count)</span>
+<span><b class="ok">CHECKED</b>: 1 of 3 (done)</span></code></pre>
+    <figcaption>Every line is from a real run. The speed, the colours and the numbers at the side are ours: bugcheck itself prints no colours. The numbers are the steps below.</figcaption>
+  </figure>
+</section>
+
+<section id="how">
+  <h2>How it decides</h2>
+  <p>Below the line in each step stands what happens if it goes wrong. The answers have <a href="https://github.com/Chirag6722/bugcheck/blob/main/docs/details.md#limits">limits</a>.</p>
+  <ol class="gates">
+    <li><h3>Copy</h3><p>bugcheck copies your project. Everything below happens in the copy.</p><p class="else">If a link leads out of the copy, to a place where you may write, it stops.</p></li>
+    <li><h3>The good design</h3><p>Your tests run on the design as it is. They must pass.</p><p class="else">If they fail, there is no answer.</p></li>
+    <li><h3>A deliberate error</h3><p>bugcheck puts an error into the design file. Now your tests must fail.</p><p class="else">If they still pass, they do not use this file, or the command hides the failure. bugcheck then stops and says so.</p></li>
+    <li><h3>The breaks</h3><p>It breaks each output in three ways: every bit flipped, stuck at 0, and stuck at 1.</p><p class="else">If your tests pass although the output was wrong, this break is missed. If the design uses this output itself, bugcheck breaks it there too. If your tests fail or do not end only then, it says <code>can't tell</code>.</p></li>
+    <li><h3>Once more, alone</h3><p>Each missed break runs again, with nothing beside it.</p><p class="else">If the second run says something else, this break counts as <code>can't tell</code>.</p></li>
+    <li><h3>The good design again</h3><p>If your tests noticed a break, the good design runs again. It must still pass.</p><p class="else">If it fails, there is no answer.</p></li>
+    <li><h3>The answer</h3><p>Each output gets one of five answers.</p></li>
+  </ol>
+  <dl class="answers">
+    <div class="ok"><dt><code>CHECKED</code></dt><dd>Your tests noticed every break that changed something.</dd></div>
+    <div class="wait"><dt><code>CHECKED?</code></dt><dd>They missed no break, but at least one <code>did not end</code>, and bugcheck stopped it. You decide if that counts.</dd></div>
+    <div class="bad"><dt><code>PARTLY CHECKED</code></dt><dd>They noticed some breaks and missed some.</dd></div>
+    <div class="bad"><dt><code>NOT CHECKED</code></dt><dd>They missed every break that changed something, also in a second run.</dd></div>
+    <div class="wait"><dt><code>CAN'T TELL</code></dt><dd>There is no reliable answer. bugcheck says why.</dd></div>
+  </dl>
+</section>
+
+<section id="limits">
+  <h2>What it cannot tell you</h2>
+  <ul class="limits">
+    <li><h3>If a test is perfect</h3><p><code>CHECKED</code> does not mean fully checked. A small mistake, or one that comes only now and then, can still slip through.</p></li>
+    <li><h3>Something about every pin</h3><p>It cannot break <code>inout</code> pins, arrays, custom types, or outputs inside an <code>`ifdef</code>. They get <code>CAN'T TELL</code>.</p></li>
+    <li><h3>If it works everywhere</h3><p>We tried it only on Linux, with Icarus Verilog 12 and Verilator 5.020. With Verilator, bugcheck cannot know if a test waits for ever or is only slow. This break then counts as <code>can't tell</code>.</p></li>
+    <li><h3>Much about a still signal</h3><p>An error signal that stays off in your tests is not fully tested. A chip that never reports an error would still pass. The table then says <code>no change</code>.</p></li>
+    <li><h3>A whole chip at once</h3><p>One run checks one module in one file. The design must be Verilog.</p></li>
+    <li><h3>The truth about shaky tests</h3><p>Your tests must always give the same result. They must share nothing outside the project folder, such as a network port.</p></li>
+  </ul>
+  <p class="small"><a href="https://github.com/Chirag6722/bugcheck/blob/main/docs/details.md#limits">All limits</a></p>
+</section>
+
+<section id="questions">
+  <h2>Questions</h2>
+  <details><summary>Does it change my files?</summary><p>bugcheck itself never changes your project. It works in a copy. But if your tests use the full path of the real project, <a href="https://github.com/Chirag6722/bugcheck/blob/main/docs/details.md#limits">they can still write there</a>.</p></details>
+  <details><summary>Which simulators does it work with?</summary><p>We have tried Icarus Verilog 12 and Verilator 5.020, and no other. Your tests can be plain Verilog or cocotb, as long as the test command ends with an error when a test fails.</p></details>
+  <details><summary>Is it free?</summary><p>Yes, also for a company. It is open source with the <a href="https://github.com/Chirag6722/bugcheck/blob/main/LICENSE">Apache License 2.0</a>.</p></details>
+  <details><summary>How long does it take?</summary><p>It runs your tests about three times for each output, two at a time. If one test run takes 30 seconds, 20 outputs need about 15 minutes. If your tests miss a lot, it can be 45 minutes or more.</p></details>
+  <details><summary>Does CHECKED mean that my test is perfect?</summary><p>No. bugcheck breaks the whole output, all the time. A smaller mistake can still slip through.</p></details>
+  <details><summary>Is my code sent anywhere?</summary><p>bugcheck itself sends nothing and needs no internet. But it runs your own tests, and they can use the internet as always.</p></details>
 </section>
 </main>
 
 <footer><p>This is an early version, 0.1. The program, its tests and this website are on <a href="https://github.com/Chirag6722/bugcheck">GitHub</a>. You may use them, also in a company: our own work has the <a href="https://github.com/Chirag6722/bugcheck/blob/main/LICENSE">Apache License 2.0</a>. The fonts and the library that draws the board are by others and have their own licences: <a href="fonts/Archivo-LICENSE.txt">Archivo</a>, <a href="fonts/JetBrainsMono-LICENSE.txt">JetBrains Mono</a>, <a href="three/LICENSE.txt">three.js</a>.</p></footer>
 <script src="copy.js"></script>
+<script src="replay.js"></script>
 </body>
 </html>

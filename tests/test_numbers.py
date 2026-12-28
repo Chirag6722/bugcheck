@@ -14,7 +14,7 @@ from check_numbers import BOARD, INDEX, README, SAMPLE, UNITS, Broken, Check, Fa
 
 PAGES = check_numbers.read_pages()
 FACTS = Facts()
-NEXT = {"half": "third", "both": "three", "once": "twice", "first": "second", "second": "third", "third": "fourth", "none": "one",
+NEXT = {"half": "third", "both": "three", "once": "twice", "twice": "once", "first": "second", "second": "third", "third": "fourth", "none": "one",
         "a few seconds": "a few minutes", "a minute": "an hour"}
 NUMBERS = [(page, number) for page in PAGES for number in Check(PAGES, FACTS).numbers[page]]
 

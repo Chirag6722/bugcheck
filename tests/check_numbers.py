@@ -156,6 +156,11 @@ class Run:
         self.data = json.loads((SAVED / f"{name}.json").read_text(encoding="utf-8"))
         design = one(self.data["designs"], f"{name}.json, designs")
         self.command, self.outputs = design["test"], design["outputs"]
+        # The command of this run, and everything that bugcheck printed. After that come two lines of the script that made the log
+        log = "\n".join(lines)
+        saved = one(re.findall(r"^Saved the results in (\S+)$", log, re.M), f"{name}.log, the saved file")
+        self.terminal = (f'$ ./bugcheck --project example --file {design["file"]} --test "{design["test"]}" --json {saved}\n'
+                         + log[:log.index("\nexit code ")])
         rows = [[each["name"], each["result"], *(each["breaks"][name] for name in report_page.BREAKS)] for each in self.outputs]
         if [re.split(r"\s{2,}", line.strip()) for line in self.table] != [["output", "result", *report_page.BREAKS], *rows]:
             raise Broken(f"tests/saved/{name}.json and {name}.log are not the same results")
@@ -218,6 +223,7 @@ class Facts:
         picture = (ROOT / "website/preview.png").read_bytes()  # a PNG file has its width and height near the beginning
         wide, high = (str(int.from_bytes(picture[at:at + 4], "big")) for at in (16, 20))
         self.diff, self.before, self.after = diff, "\n".join(timer.table), "\n".join(repaired.table)
+        self.terminal = timer.terminal
         self.command = find(r'^(\./bugcheck --project example .*" *)$', "friend/README.md")
         self.sample = sample_report()
         self.install = find(r"^(sudo apt update\nsudo apt install python3 iverilog)$", "friend/README.md")
@@ -232,7 +238,9 @@ class Facts:
         def minutes(got):
             """The time in the example, from the other numbers in the same sentence."""
             seconds, count = (int(each) if each.isdigit() else -1 for each in (got[3], got[4]))
-            return [word(len(breaks)), word(jobs), "one", *got[3:5], f"{seconds * count * len(breaks) / jobs / 60:g}"]
+            first = seconds * count * len(breaks) / jobs / 60  # all breaks, some at a time
+            again = seconds * count * len(breaks) / 60  # if the tests miss them all: each one once more, alone
+            return [word(len(breaks)), word(jobs), "one", *got[3:5], f"{first:g}", f"{first + again:g}"]
 
         timer_log, from_logs, parts = "tests/saved/timer.json", "tests/saved/recorded.json", "report_page.py, BREAKS"
         # Page, sentence, the right words for the places {}, and where they come from. The sentence itself has no number in it.
@@ -240,35 +248,43 @@ class Facts:
         # sign ", it is compared with the tags
         self.claims = [
             (README, "**This is an early version, {}.** The [website]", [version], "pyproject.toml"),
-            (README, "It does this in {} ways: every bit {}, {}, and {}. If the tests", [word(len(breaks)), *breaks], parts),
-            (README, "uv venv --python {} &&", [python], "pyproject.toml"),
-            (README, "You need Python {} or newer.", [python], "pyproject.toml"),
+            (README, "It does this in {} ways: every bit {} ({} becomes {}, and {} becomes {}), always {}, and always {}. bugcheck calls the last {} \"{}\" and "
+             "\"{}\". If the tests", [word(len(breaks)), breaks[0], "0", "1", "1", "0", breaks[1][-1], breaks[2][-1], word(len(breaks) - 1), *breaks[1:]], parts),
+            (README, "You need Linux, Python {} or newer, git", [python], "pyproject.toml"),
+            (README, "It needs Python {} or newer.", [python], "pyproject.toml"),
             (README, "It has {} outputs, and its test passes.", [outputs], timer_log),
             (README, "--file timer.v --test \"{}\" --json result.json", [timer.command], timer_log),
             (README, "It should say **{} NOT CHECKED, {} PARTLY CHECKED, {} CHECKED**: nobody", counts, timer_log),
-            (README, "nobody looks at the output `{}`, and `{}` is only {} checked.", [not_checked, partly, "half"], timer_log),
+            (README, "nobody looks at the output `{}`, and `{}` is only partly checked.", [not_checked, partly], timer_log),
             (README, "friend/README.md#step-{}-repair-the-test)", [find(r"^## Step (\d+): repair the test$", "friend/README.md")],
              "friend/README.md"),
             (README, "shows how {} lines repair the test", [word(lines)], "test.v and better_test.v"),
             (README, "## The {} answers", [word(len(report_page.RESULTS))], "report_page.py, RESULTS"),
-            (README, "The reason is then: \"{}\".", [example["reason"]], from_logs),
+            (README, "- \"{}\": let your test compare this output itself", [example["reason"]], from_logs),
             (README, "such as a network port. {} copies run at the same time.", [word(jobs).capitalize()], "cli.py, --jobs"),
             (README, "It has been tried only with Icarus Verilog {} and Verilator {}.\n", [icarus, verilator], from_logs),
             (README, "[Apache License {}](https://", [licence], "LICENSE"),
 
-            (INDEX, "It has {} outputs, and its test passes. bugcheck found that nobody checks {} of them, and that another {} is only {} "
-             "checked.", [outputs, word(int(counts[0])), word(int(counts[1])), "half"], timer_log),
-            (INDEX, "<h2>{} lines repair the test</h2>", [word(lines).capitalize()], "test.v and better_test.v"),
+            (INDEX, "It has {} outputs, and its test passes. bugcheck found that nobody checks {} of them, and that another {} is only partly "
+             "checked.", [outputs, word(int(counts[0])), word(int(counts[1]))], timer_log),
+            (INDEX, "<h3>{} lines repair the test</h3>", [word(lines).capitalize()], "test.v and better_test.v"),
             (INDEX, "We added {} check for {} and made the {} for {} exact.", [word(new), not_checked, word(replaced), partly],
              "test.v and better_test.v"),
             (INDEX, "\"The {} lines that change in the test\"", [word(lines)], "test.v and better_test.v"),
-            (INDEX, "the test noticed it. {} tables are copied from real runs.", ["Both" if self.before != self.after else "The"], "the logs of the timer"),
+            (INDEX, "the test noticed it. {} results are copied from real runs.", ["Both" if self.before != self.after else "The"], "the logs of the timer"),
             (INDEX, "It runs your tests about {} times for each output, {} at a time. If {} test run takes {} seconds, {} outputs need "
-             "about {} minutes, and more", minutes, "cli.py, --jobs, and the other numbers in this sentence"),
-            (INDEX, "We tried it only on Linux, with Icarus Verilog {} and Verilator {}.</p>", [icarus, verilator], from_logs),
+             "about {} minutes. If your tests miss a lot, it can be {} minutes or more.", minutes, "cli.py, --jobs, and the other numbers in this sentence"),
+            (INDEX, "We tried it only on Linux, with Icarus Verilog {} and Verilator {}. With Verilator,", [icarus, verilator], from_logs),
             (INDEX, "<meta property=\"og:image:width\" content=\"{}\"> <meta property=\"og:image:height\" content=\"{}\">", [wide, high], "preview.png"),
             (INDEX, "<footer><p>This is an early version, {}. The program,", [version], "pyproject.toml"),
-            (INDEX, "LICENSE\">Apache License {}</a>.", [licence], "LICENSE"),
+            (INDEX, "LICENSE\">Apache License {}</a>. The fonts", [licence], "LICENSE"),
+            (INDEX, "LICENSE\">Apache License {}</a>.</p></details>", [licence], "LICENSE"),
+            (INDEX, "<div class=\"state before\"> <p class=\"count\"><b>{} of {}</b> outputs checked</p>", [counts[2], str(len(timer.outputs))], timer_log),
+            (INDEX, "<div class=\"state after\"> <p class=\"count\"><b>{} of {}</b> outputs checked</p>",
+             [str(len(repaired.names("CHECKED"))), str(len(repaired.outputs))], "tests/saved/timer-repaired.json"),
+            (INDEX, "breaks each output in {} ways: every bit {}, {}, and {}.</p>", [word(len(breaks)), *breaks], parts),
+            (INDEX, "of {} answers.</p>", [word(len(report_page.RESULTS))], "report_page.py, RESULTS"),
+            (INDEX, "We have tried Icarus Verilog {} and Verilator {}, and no other.", [icarus, verilator], from_logs),
             (INDEX, "Install {} programs", [word(programs)], "friend/README.md"),
             (INDEX, "\"The {} commands that install the programs\"", [word(len(self.install.split("\n")))], "friend/README.md"),
             (INDEX, "You need Linux, Python {} or newer, and", [python], "pyproject.toml"),
@@ -304,10 +320,13 @@ NAME_3D = "3D is a word, and not a count"
 DRAWN = "printed on the drawn board, only a picture"
 NOT_A_RESULT = [
     (README, "breaks one output in the copy", HOW),
+    (README, "sudo apt install python3 git iverilog", "the name of the program is python3"),
     (README, "## Your first report", SPEECH),
-    (README, "To do it again, first delete `result.json`.", SPEECH),
-    (README, "which problem is the most serious one.", SPEECH),
-    (README, "one design file (`--file`)", HOW),
+    (README, "first activate the Python environment", SPEECH),
+    (README, "`--file` is one design file.", HOW),
+    (README, "iverilog -g2012 -o sim mydesign.v", "an example that the reader changes"),
+    (README, "`$fatal(1, \"what is wrong\")`", "a line of Verilog that the reader types"),
+    (README, "after about twice the normal time.", HOW),
     (README, "also in a second run.", HOW),
     (README, "at least one only made the tests run without an end", HOW),
     (README, "add `--jobs 1`.", "an option that the reader types"),
@@ -317,11 +336,15 @@ NOT_A_RESULT = [
     (README, "`website/three`", "the name of the library is three.js"),
     (INDEX, "<a href=\"three/LICENSE.txt\">three.js</a>.", "the name of the library is three.js"),
     (INDEX, "\"A 3D circuit board that shows what bugcheck found\"", NAME_3D),
-    (INDEX, "a test should fail when one of them is wrong.", HOW),
-    (INDEX, "breaks one output on purpose", HOW),
-    (INDEX, "\"What bugcheck printed for the first test\"", "the name of the table on the left"),
-    (INDEX, "An answer at once", SPEECH),
-    (INDEX, "you see the first table from above.", "the name of the table on the left"),
+    (INDEX, "<h3>Once more, alone</h3>", HOW),
+    (INDEX, "If the second run says something else", HOW),
+    (INDEX, "Each output gets one of", HOW),
+    (INDEX, "at least one <code>did not end</code>", HOW),
+    (INDEX, "changed something, also in a second run.", HOW),
+    (INDEX, "<p>One run checks one module in one file.", HOW),
+    (INDEX, "<h3>A whole chip at once</h3>", SPEECH),
+    (INDEX, "or one that comes only now and then", SPEECH),
+    (INDEX, "\"What bugcheck printed for the first test\"", "the name of the first table"),
     (BOARD, "\"3D circuit board. Letters go from", NAME_3D),
     (BOARD, "the first time.</p>", SPEECH),
     (BOARD, "one planted bug at a time.", HOW),
@@ -414,6 +437,9 @@ class Check:
         self.claim(BOARD, "$=i=>document.getElementById(i), WORD='{}',", [played], "the text on the board")
         for sentence, form in facts.from_the_word:
             self.claim(BOARD, sentence, [form(len(played))], "the length of the word on the board")
+        steps = re.search(r'(?s)<ol class="steps">(.*?)</ol>', self.pages[INDEX])
+        self.claim(INDEX, "<h2>Install in {} steps</h2>", [word(steps[1].count("<li>") if steps else 0)], "the list below it")
+        self.block(INDEX, r'<code id="terminal">(.*?)</code>', facts.terminal, "tests/saved/timer.log")
         self.block(INDEX, r'<code id="diff">(.*?)</code>', facts.diff, "friend/example")
         self.block(INDEX, r'<code id="before">(.*?)</code>', facts.before, "tests/saved/timer.log")
         self.block(INDEX, r'<code id="after">(.*?)</code>', facts.after, "tests/saved/timer-repaired.log")

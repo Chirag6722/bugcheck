@@ -72,3 +72,54 @@ def test_the_page_is_right_about_the_folder(folder):
     assert not re.findall(r"\]\((?!http)", README)
     for command in COMMANDS:
         assert shlex.split(command)[0][2:] in ("bugcheck", "bugcheck-report")
+
+
+OWN = re.compile(r"^```bash\n(~/bugcheck/friend/bugcheck .*?)^```", re.M | re.S)
+DESIGN = "module mydesign(input clk, output reg [3:0] n = 0);\n  always @(posedge clk) n <= n + 1;\nendmodule\n"
+BENCH = """module mytest;
+  reg clk = 0;
+  wire [3:0] n;
+  mydesign d(clk, n);
+  initial begin
+    repeat (5) begin #1 clk = 1; #1 clk = 0; end
+    if (n !== 5) %s
+    $finish;
+  end
+endmodule
+"""
+
+
+@pytest.mark.parametrize("words, answer, code", [('$fatal(1, "what is wrong");', "CHECKED", 0), ('$display("FAIL");', None, 2)])
+def test_the_example_for_an_own_project(folder, monkeypatch, words, answer, code):
+    """README.md and this page give the same two commands. They work as they stand there, if the files have these names.
+
+    Both pages also say that a test that only prints "FAIL" is not enough.
+    """
+    [own], [same] = (OWN.findall(page) for page in (README, (ROOT / "README.md").read_text()))
+    assert own == same
+    home = folder.parent.parent
+    monkeypatch.setenv("HOME", str(home))
+    (home / "mychip").mkdir()
+    (home / "mychip/mydesign.v").write_text(DESIGN)
+    (home / "mychip/mytest.v").write_text(BENCH % words)
+    check, page = own.splitlines()
+    got, text = run(home / "mychip", check)
+    assert got == code, text
+    if answer:
+        assert re.search(rf"^  n +{answer} ", text, re.M), text
+        got, text = run(home / "mychip", page)
+        assert got == 0 and (home / "report.html").exists(), text
+    else:
+        assert not re.search(r"^  n +CHECKED ", text, re.M), text
+
+
+def test_the_first_report_in_the_readme(folder):
+    """The commands of README.md, from the folder in which its "Install" ends."""
+    text = (ROOT / "README.md").read_text()
+    assert "\ncd bugcheck/friend\n```" in text
+    [check, page] = [line for line in text.splitlines() if line.startswith("./")]
+    code, shown = run(folder, check)
+    assert code == 1 and "1 NOT CHECKED, 1 PARTLY CHECKED, 1 CHECKED" in text and [
+        len(re.findall(rf"^  \w+ +{answer} ", shown, re.M)) for answer in ("NOT CHECKED", "PARTLY CHECKED", "CHECKED")] == [1, 1, 1], shown
+    code, shown = run(folder, page)
+    assert code == 0 and (folder / "report.html").exists(), shown

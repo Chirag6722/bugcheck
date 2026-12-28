@@ -88,7 +88,7 @@ Each output was broken in three ways: "flipped" (each 0 becomes a 1, and each 1 
 
 - **`done` is fine.** The test noticed all three breaks.
 - **Nobody looks at `busy`.** It can be wrong all the time.
-- **`count` is only half checked.** The test only wants that it is not 0 at the end. So 5 is as good as 10.
+- **`count` is only partly checked.** The test only wants that it is not 0 at the end. So 5 is as good as 10.
 
 **If you do not see the table:**
 
@@ -146,12 +146,15 @@ This part needs some knowledge of Verilog and tests.
 
 > **Careful: bugcheck runs your test command directly on your computer, many times.** The tests run with your own rights. They can read your files and use the internet, as if you started them yourself. bugcheck has no container of its own. If you downloaded a project and do not trust it, run bugcheck in a container or a virtual machine.
 
+Go to your project folder, and type the path to bugcheck. If you typed `git clone` in your home folder, it is `~/bugcheck/friend/bugcheck`. Use the names of your own files:
+
 ```bash
-/path/to/bugcheck/friend/bugcheck --project FOLDER --file rtl/design.v --test "your test command"
+~/bugcheck/friend/bugcheck --project . --file mydesign.v --test "iverilog -g2012 -o sim mydesign.v mytest.v && vvp -n sim" --json ~/result.json
+~/bugcheck/friend/bugcheck-report ~/result.json ~/report.html
 ```
 
-- `--project` is the folder of your project, and `--file` is one design file in it.
-- `--test` is the command that you type in that folder to run your tests. **It must end with an error when a test fails.** Join steps with `&&`, not with `;`.
+- `--file` is one design file.
+- `--test` is the command that you type in this folder to run your tests. **It must end with an error when a test fails.** In Verilog, let the test call `$fatal(1, "what is wrong")`. A test that only prints "FAIL" is not enough. Join steps with `&&`, not with `;`.
 - If the file has several modules, add `--module NAME`.
 - If your tests need a Python environment, for example for cocotb, activate it first.
 
@@ -159,7 +162,7 @@ This part needs some knowledge of Verilog and tests.
 
 ## The page with the results
 
-- **The result file must be outside your project folder,** or bugcheck refuses it. For your own project, use for example `--json ~/result.json`.
+- **The result file must be outside your project folder,** or bugcheck refuses it.
 - **The first sentence of the page can count too few outputs.** It counts outputs with `NOT CHECKED` and `PARTLY CHECKED`. But an output with `CAN'T TELL` can be wrong too. The numbers directly below the sentence are complete, so look at them.
 - **`bugcheck-report` writes over the page file that you name,** here `report.html`, also if it is another file of yours.
 - **The page shows your test command exactly as you typed it.** So never write a password in it.
@@ -201,7 +204,7 @@ The exit code is 0 if every output is `CHECKED`, 1 if the tests missed something
 - It cannot break `inout` pins, arrays, custom types, and outputs inside an `` `ifdef ``. They get `CAN'T TELL`. An output that is sometimes released (`Z`) often gets no clear answer.
 - If a test gives up without an error and in unusual words, such as "got 0, expected 1", bugcheck takes that as passed. It knows words such as "error", "failed" and "timeout", on the screen and in files inside the project. If it finds one, the break gets `can't tell` and not `failed`, because your test command itself ended without an error.
 - cocotb before version 2, started with `make`, ends without an error even if a test failed. bugcheck then reads cocotb's results file. Its name must have "results" in it and end in `.xml`.
-- With Verilator, a test that waits for ever always gets `CAN'T TELL`. With Icarus Verilog this happens if the design file has no `` `timescale `` and the test bench has one.
+- With Verilator, bugcheck cannot know if a test waits for ever or is only slow. This break then counts as `can't tell`. With Icarus Verilog this happens if the design file has no `` `timescale `` and the test bench has one.
 - We tried it only on Linux, with Icarus Verilog 12 and Verilator 5.020.
 
 ## If bugcheck says something wrong

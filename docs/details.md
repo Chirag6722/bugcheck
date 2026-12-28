@@ -53,7 +53,7 @@ Before it breaks any output, bugcheck asks a simpler question: do your tests use
 To ask only this question, add `--used-only`. That also works for a file without outputs, like a header.
 
 ```bash
-bugcheck --project friend/example --file timer.v --test "iverilog -g2012 -o sim timer.v test.v && vvp -n sim" --used-only
+./bugcheck --project example --file timer.v --test "iverilog -g2012 -o sim timer.v test.v && vvp -n sim" --used-only
 ```
 
 | Answer | Meaning |
@@ -76,11 +76,11 @@ A design can check itself, with assertions or with a part that only watches. The
 
 - **`CHECKED` does not mean fully checked.** bugcheck breaks the whole output, all the time. A smaller mistake can still slip through.
 - **Two copies run at the same time, so the tests must not share anything outside the project folder.** If they write to the same file in `/tmp`, they disturb each other, and the answers would be wrong. bugcheck looks for new and changed files there during the good runs. If it finds any, it runs everything one at a time. It cannot see other shared things, such as a network port or a file in a folder that was already there. For such tests, use `--jobs 1`.
-- **If only the real time runs out, the answer is `CAN'T TELL`.** A run may take 30 seconds plus six times a good run. After that, bugcheck stops it, but it cannot know if the test was stuck or only slow. A test that waits for ever always ends like this in these cases:
+- **If only the real time runs out, this break counts as `can't tell`.** A run may take 30 seconds plus six times a good run. After that, bugcheck stops it, but it cannot know if the test was stuck or only slow. A test that waits for ever always ends like this in these cases:
   - With Verilator, because bugcheck knows no simulated time there.
   - With Icarus Verilog, if your design file has no `` `timescale `` and is compiled before a test bench that has one. Then the design counts in seconds, and bugcheck cannot measure a short test.
   - With a test bench without `$finish`, that ends when nothing is left to do.
-  - If the broken module sees nothing move. For example, an adder has no clock. If the test bench has one and waits for ever, no port of the adder changes any more. bugcheck also does not see a clock that comes in through an interface, a type with its own name, a macro or an `` `ifdef ``. If nothing else moves, the answer is `CAN'T TELL`.
+  - If the broken module sees nothing move. For example, an adder has no clock. If the test bench has one and waits for ever, no port of the adder changes any more. bugcheck also does not see a clock that comes in through an interface, a type with its own name, a macro or an `` `ifdef ``. If nothing else moves, this break counts as `can't tell`.
 - **Your test command must end with an error, and must not hide it.** If it hides the messages and the exit code of the simulator, bugcheck can miss that it could not write down what it saw. That needs about 1,000 open files or a full disk at the same time, so it is very rare. Then `CHECKED` and `NOT CHECKED` can both be wrong.
 - If a test waits for something that never comes, and nothing else is left to do, the simulation ends quietly. Then your test command decides, as without bugcheck. Often it ends without an error, and that is a missed break. bugcheck adds a remark: "the tests ended without an error, but not in their normal way". bugcheck's own time limit would keep such a simulation running for longer, and a test can notice that. So a run that went past three times its normal time and then ended by itself does not count, and bugcheck runs the same break again without its limit. One case stays wrong: your command runs several simulations, and a later one runs for as long as an earlier one did. If the earlier one ends late because of bugcheck, the later one can look stuck, and a missed break looks noticed.
 - **If your test bench counts every change of an output that has a start value, for example with `always @(led)`, bugcheck can say `failed` for "flipped" although your tests would not notice it.** Then `CHECKED` can be too good, and a gap in the tests stays hidden. The reason: the flipped copy makes one more change at time 0. A bench that compares the value after a clock edge does not have this problem, and `posedge` and `negedge` do not see this change.
@@ -153,7 +153,7 @@ bugcheck cannot know what a signal is for, or which problem is the most serious 
 ```
 
 ```bash
-bugcheck-report results.json report.html --texts texts.json
+./bugcheck-report result.json report.html --texts texts.json
 ```
 
 - bugcheck never changes this file. So after a new run, give it again, and your words are still there.
@@ -163,22 +163,24 @@ bugcheck-report results.json report.html --texts texts.json
 - The texts need module names that are different. If two files on one page have a module with the same name, make one page for each.
 - A signal name that the design does not have gives an error and no page.
 
-## Install it without uv
+## Install it in a Python environment
 
-bugcheck itself needs only Python 3.10 or newer, and no other packages. Activate the Python environment that your tests use, and type:
+You do not have to install bugcheck: the file `friend/bugcheck` starts it. But if your tests have their own Python environment, you can install it there. It needs Python 3.10 or newer, and no other packages. Activate the environment, and type:
 
 ```bash
 pip install -e /path/to/bugcheck
 ```
 
-If the computer says that it does not know `pip`, the environment was probably made with uv. Then type `uv pip install -e /path/to/bugcheck`.
+If the computer says that it does not know `pip`, the environment was probably made with uv. Then type `uv pip install -e /path/to/bugcheck`. After that, the commands are only `bugcheck` and `bugcheck-report`.
 
 ## Test bugcheck itself
 
-Do this in the environment from the README. Most of these tests start a simulator. The first line installs the packages that only the tests need. We used these versions only with Python 3.10.
+Most of these tests start a simulator. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a tool that makes Python environments. Go to the folder `bugcheck`, and type these lines. The third one also installs the packages that only the tests need. We used these versions only with Python 3.10.
 
 ```bash
-uv pip install -r requirements-tests.txt
+uv venv --python 3.10
+source .venv/bin/activate
+uv pip install -e . -r requirements-tests.txt
 pytest
 ```
 
