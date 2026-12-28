@@ -165,11 +165,13 @@ bugcheck-report results.json report.html --texts texts.json
 
 ## Install it without uv
 
-bugcheck itself needs only Python 3.10 or newer, and no other packages. In the Python environment that your tests use:
+bugcheck itself needs only Python 3.10 or newer, and no other packages. Activate the Python environment that your tests use, and type:
 
 ```bash
 pip install -e /path/to/bugcheck
 ```
+
+If the computer says that it does not know `pip`, the environment was probably made with uv. Then type `uv pip install -e /path/to/bugcheck`.
 
 ## Test bugcheck itself
 

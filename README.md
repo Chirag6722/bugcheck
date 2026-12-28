@@ -16,6 +16,8 @@ sudo apt install git iverilog curl
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
+`apt` asks for your password (you see nothing while you type it), and then "Do you want to continue? [Y/n]". Type `y`.
+
 Then open a new terminal, and get bugcheck:
 
 ```bash
@@ -38,7 +40,9 @@ bugcheck --project friend/example --file timer.v --test "iverilog -g2012 -o sim 
 bugcheck-report result.json report.html
 ```
 
-Open `report.html` in your browser. It should say **1 NOT CHECKED, 1 PARTLY CHECKED, 1 CHECKED**: nobody looks at the output `busy`, and `count` is only half checked. [This page](https://github.com/Chirag6722/bugcheck/blob/main/friend/README.md#step-4-repair-the-test) shows how two lines repair the test.
+While it runs, you read "They fail, so they use it". That is good news: the test noticed a deliberate error, so it really uses this design file.
+
+Open `report.html` in your browser. It is in the folder `bugcheck`. It should say **1 NOT CHECKED, 1 PARTLY CHECKED, 1 CHECKED**: nobody looks at the output `busy`, and `count` is only half checked. [This page](https://github.com/Chirag6722/bugcheck/blob/main/friend/README.md#step-4-repair-the-test) shows how two lines repair the test.
 
 To do it again, first delete `result.json`. bugcheck never writes over old results.
 
@@ -48,7 +52,9 @@ The page can also show your own words, for example what each signal does, and wh
 
 **bugcheck runs the command that you give with `--test` directly on your computer**, many times. It can read your files and use the internet. If you do not trust the project, run bugcheck in a container or a virtual machine.
 
-You need Python 3.10 or newer. Install bugcheck in the Python environment that your tests use: `pip install -e /path/to/bugcheck`. Then give it your project folder (`--project`), one design file (`--file`), and your own test command (`--test`). The command must end with an error when a test fails.
+If your tests need no Python packages, the installation from above is enough. If they do, for example cocotb, activate the Python environment of your tests and install bugcheck there too: `uv pip install -e /path/to/bugcheck`, or `pip install -e /path/to/bugcheck` if that environment has pip. You need Python 3.10 or newer.
+
+Then give it your project folder (`--project`), one design file (`--file`), and your own test command (`--test`). The command must end with an error when a test fails.
 
 ## The five answers
 
