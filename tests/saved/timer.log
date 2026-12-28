@@ -1,10 +1,10 @@
 Running the tests on the good design...
 They pass (0 s). Now with a deliberate error in timer.v...
 They fail, so they use it. Now about 9 copies, each with one output broken in one way...
-  busy flipped: passed (0 s)
   busy stuck at 0: passed (0 s)
-  busy stuck at 1: passed (0 s)
+  busy flipped: passed (0 s)
   done flipped: failed (0 s)
+  busy stuck at 1: passed (0 s)
   done stuck at 0: failed (0 s)
   done stuck at 1: failed (0 s)
   count flipped: passed (0 s)

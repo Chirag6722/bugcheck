@@ -177,9 +177,10 @@ def changes():
 
 
 def sample_report():
-    """The sample report, made again. Only its label is ours, and the texts in timer-texts.json."""
+    """The sample report, made again. Its label, the simulator and the texts in timer-texts.json are ours."""
     data = copy.deepcopy(Run("timer").data)
     data["label"] = "Sample report"
+    data["run"]["simulator"] = (SAVED / "timer-simulator.txt").read_text(encoding="utf-8").strip()
     with tempfile.TemporaryDirectory() as folder:
         source, target = Path(folder) / "sample.json", Path(folder) / "page.html"
         source.write_text(json.dumps(data), encoding="utf-8")
@@ -214,6 +215,8 @@ class Facts:
         not_checked, partly = one(timer.names("NOT CHECKED"), "timer.json, NOT CHECKED"), one(timer.names("PARTLY CHECKED"), "PARTLY CHECKED")
         counts = [str(len(timer.names(result))) for result in ("NOT CHECKED", "PARTLY CHECKED", "CHECKED")]
         diff, new, replaced, lines = changes()
+        picture = (ROOT / "website/preview.png").read_bytes()  # a PNG file has its width and height near the beginning
+        wide, high = (str(int.from_bytes(picture[at:at + 4], "big")) for at in (16, 20))
         self.diff, self.before, self.after = diff, "\n".join(timer.table), "\n".join(repaired.table)
         self.command = find(r'^(\./bugcheck --project example .*" *)$', "friend/README.md")
         self.sample = sample_report()
@@ -248,11 +251,7 @@ class Facts:
              "friend/README.md"),
             (README, "shows how {} lines repair the test", [word(lines)], "test.v and better_test.v"),
             (README, "## The {} answers", [word(len(report_page.RESULTS))], "report_page.py, RESULTS"),
-            (README, "bugcheck flipped it in {} ways:", [word(len(example) - 1)], from_logs),
-            (README, "- Only on the wire outside the chip: the tests {}. They did not notice it.", [example["only on the wire outside the chip"]],
-             from_logs),
-            (README, "- Inside the chip too: the tests {}.\n", [example["inside the chip too"]], from_logs),
-            (README, "gives the reason: \"{}\".", [example["reason"]], from_logs),
+            (README, "The reason is then: \"{}\".", [example["reason"]], from_logs),
             (README, "such as a network port. {} copies run at the same time.", [word(jobs).capitalize()], "cli.py, --jobs"),
             (README, "It has been tried only with Icarus Verilog {} and Verilator {}.\n", [icarus, verilator], from_logs),
             (README, "[Apache License {}](https://", [licence], "LICENSE"),
@@ -267,6 +266,7 @@ class Facts:
             (INDEX, "It runs your tests about {} times for each output, {} at a time. If {} test run takes {} seconds, {} outputs need "
              "about {} minutes, and more", minutes, "cli.py, --jobs, and the other numbers in this sentence"),
             (INDEX, "We tried it only on Linux, with Icarus Verilog {} and Verilator {}.</p>", [icarus, verilator], from_logs),
+            (INDEX, "<meta property=\"og:image:width\" content=\"{}\"> <meta property=\"og:image:height\" content=\"{}\">", [wide, high], "preview.png"),
             (INDEX, "<footer><p>This is an early version, {}. The program,", [version], "pyproject.toml"),
             (INDEX, "LICENSE\">Apache License {}</a>.", [licence], "LICENSE"),
             (INDEX, "Install {} programs", [word(programs)], "friend/README.md"),
@@ -297,7 +297,7 @@ class Facts:
 
 # 2. Numbers that are not a result, and why
 # A number in our own two addresses is no result
-ADDRESSES = ["https://github.com/Chirag6722/bugcheck", "https://chirag6722.github.io/bugcheck/"]
+ADDRESSES = ["https://github.com/Chirag6722/bugcheck", "https://chirag6722.github.io/bugcheck/", "https://chirag6722.github.io/bugcheck/preview.png"]
 HOW = "says how bugcheck works, and not what came out"
 SPEECH = "a word of normal speech and not a count"
 NAME_3D = "3D is a word, and not a count"
@@ -310,7 +310,6 @@ NOT_A_RESULT = [
     (README, "one design file (`--file`)", HOW),
     (README, "also in a second run.", HOW),
     (README, "at least one only made the tests run without an end", HOW),
-    (README, "One output says \"a letter is here\"", SPEECH),
     (README, "add `--jobs 1`.", "an option that the reader types"),
     (README, "cocotb before version 2, started with `make`", "a fact about another program"),
     (README, "a test bench that has one.", SPEECH),

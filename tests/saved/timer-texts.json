@@ -10,5 +10,5 @@
     }
   },
   "notes": ["This is our own small example. bugcheck did not write what each output does and how to fix the test. We added these texts. All results come from bugcheck.",
-            "bugcheck ran in a plain copy of its folder, without git. So it does not know the versions."]
+            "bugcheck does not know which simulator a test uses. We added it to this report: it is what \"iverilog -V\" printed in this run."]
 }

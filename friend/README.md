@@ -169,10 +169,10 @@ This part needs some knowledge of Verilog and tests.
 
 | Answer | Meaning |
 |---|---|
-| `CHECKED` | The tests noticed every break. |
+| `CHECKED` | The tests noticed every break that changed something. |
 | `CHECKED?` | The tests missed nothing, but at least one break only made them run without an end, and bugcheck stopped them. You decide if that counts as noticed. |
 | `PARTLY CHECKED` | The tests noticed some breaks and missed some. |
-| `NOT CHECKED` | The tests missed every break. |
+| `NOT CHECKED` | The tests missed every break that changed something. |
 | `CAN'T TELL` | There is no reliable answer. The reason is next to it. |
 
 Each break has a word too: `failed` (a test failed, good), `passed` (nobody noticed, also in a second run), `did not end` (bugcheck stopped the simulation after about 2.7 to 3 times its normal simulated time, and no test had failed), `no change` (the output has this value all the time anyway) and `can't tell`.

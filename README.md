@@ -58,26 +58,24 @@ Then give it your project folder (`--project`), one design file (`--file`), and 
 
 ## The five answers
 
+**`CAN'T TELL` is not an error, and not a bad mark for your test.** You will often see it if your design reads the output itself, for example a counter or a "valid" signal. With only the wire outside wrong, the tests passed. With the wrong value inside the design too, they failed or did not end. So bugcheck does not know if your tests look at this output, or only at what the design does with it. The reason is then: "noticed only when the design itself also saw the wrong value".
+
+**What to do:** let your test compare this output itself with the right value, in every step. Then run bugcheck again, and the answer can become `CHECKED`.
+
 | Answer | Meaning |
 |---|---|
-| `NOT CHECKED` | Every break passed. The output was wrong, and the tests did not notice, also in a second run. |
+| `NOT CHECKED` | Every break that changed something passed. The output was wrong, and the tests did not notice, also in a second run. |
 | `PARTLY CHECKED` | Some breaks passed and some were noticed. |
-| `CHECKED` | Every break was noticed. |
+| `CHECKED` | Every break that changed something was noticed. |
 | `CHECKED?` | No break was missed, but at least one only made the tests run without an end, and bugcheck stopped them. It is CHECKED only if that counts for you. |
 | `CAN'T TELL` | There is no reliable answer. The reason is next to it. |
 
 If the tests still pass with a deliberate error in the design file, it says `NOT USED BY THIS TEST`.
 
-**An example of "can't tell", from a real project.** A chip receives letters. One output says "a letter is here", and the chip reads this signal itself too. bugcheck flipped it in two ways:
-
-- Only on the wire outside the chip: the tests passed. They did not notice it.
-- Inside the chip too: the tests did not end.
-
-So bugcheck cannot know if the tests look at this output, or if only the chip itself could not go on. For this break it says `can't tell`, and gives the reason: "noticed only when the design itself also saw the wrong value".
-
 ## The most important limits
 
 - **`CHECKED` does not mean fully checked.** bugcheck breaks the whole output, all the time. A smaller mistake can still slip through.
+- **An output that never changes in your tests is not fully tested.** For example, an error signal stays off all the time. Then a chip that never reports an error would still pass. The table says `no change` for this break, and it does not count.
 - **Tests must not share things outside the project folder**, such as a network port. Two copies run at the same time. If yours do, add `--jobs 1`.
 - It cannot break `inout` pins, arrays, custom types, or outputs inside an `` `ifdef ``. They get `CAN'T TELL`.
 - cocotb before version 2, started with `make`, ends without an error even if a test failed. bugcheck then reads cocotb's results file. Give every test its own file, with "results" in its name and ending in `.xml`, inside the project, and do not hide the output. Otherwise bugcheck can say `NOT CHECKED` although a test failed.

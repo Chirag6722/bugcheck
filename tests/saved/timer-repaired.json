@@ -2,11 +2,11 @@
   "format": "bugcheck result 1",
   "project": {
     "name": "example",
-    "version": "unknown, because git does not know this file"
+    "version": "68fecb20cbdb22f9c962506cbdcb982dafb537c2"
   },
   "run": {
     "date": "2026-12-28",
-    "bugcheck": "unknown, because git does not know this file",
+    "bugcheck": "68fecb20cbdb22f9c962506cbdcb982dafb537c2",
     "rules": 3,
     "seed": 1,
     "source": "saved by bugcheck itself, with --json"
