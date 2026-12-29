@@ -1,0 +1,21 @@
+# bugcheck checks its own small example, with the same step that everybody can use (docs/github-check-setup.md).
+# It starts only by hand: Actions, "bugcheck", "Run workflow". The test of this example is weak on purpose,
+# so the right result is known: "busy" is not noticed, "count" only partly, and "done" is noticed.
+name: bugcheck
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  information-only-always-green:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - uses: Chirag6722/bugcheck@05cc5520d92da9f23f7fd6c2577427de0371e472 # 0.2.0
+        with:
+          file: friend/example/timer.v
+          test: cd friend/example && iverilog -g2012 -o sim timer.v test.v && vvp -n sim
+          minutes: 5

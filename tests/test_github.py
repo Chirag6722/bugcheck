@@ -1,6 +1,6 @@
 """The GitHub check, started exactly like action.yml starts it. A small script says what the tests do.
 
-Only the tests with "real_fifo" in their name need a simulator. test_container.py has one more.
+Only the tests with "real_fifo" or "real_example" in their name need a simulator. test_container.py has one more.
 """
 
 import json
@@ -22,6 +22,9 @@ ROOT = Path(__file__).parent.parent
 ACTION = (ROOT / "action.yml").read_text()
 EXAMPLE = ROOT / "docs" / "github-check-example.md"
 SETUP = ROOT / "docs" / "github-check-setup.md"
+WORKFLOWS = ROOT / ".github" / "workflows"
+OWN = (WORKFLOWS / "bugcheck.yml").read_text()  # our own check of friend/example, on GitHub
+OWN_INPUTS = dict(re.findall(r"^          (\w+): (.*)$", re.split(r"uses: \S+/bugcheck@.*\n", OWN)[1], re.M))
 FIFO = ROOT / "tests" / "projects" / "fifo"
 
 DESIGN = "module d(input clk, output reg q, output wire top, output wire half);\nendmodule\n"
@@ -116,6 +119,33 @@ def test_the_setup_page_fits_the_action():
     assert set(re.findall(r"^\| (.+?) \|", table, re.M)) == set(github.WORDS.values())
     assert set(re.findall(r"^\| `(\w+)` \|", page, re.M)) == {*wanted, "FULL_COMMIT"}
     assert "Nobody has tried this on GitHub yet" in page.split("\n## ")[0]
+
+
+def test_our_own_workflow_can_only_read():
+    lines = [line for line in OWN.splitlines() if not line.startswith("#")]
+    assert lines[:5] == ["name: bugcheck", "on: workflow_dispatch", "permissions:", "  contents: read", "jobs:"]
+    text = "\n".join(lines)
+    assert text.count("permissions") == 1 and "write" not in text and "secrets" not in text and "${{" not in text and "\t" not in text
+    steps = re.findall(r"uses: \S+?/(\S+?)@(\S+)", text)
+    assert [name for name, _ in steps] == ["checkout", "bugcheck"] and all(re.fullmatch("[0-9a-f]{40}", commit) for _, commit in steps)
+    assert f"checkout@{steps[0][1]} #" in (WORKFLOWS / "pages.yml").read_text() and "persist-credentials: false" in text
+    assert OWN_INPUTS.keys() == {"file", "test", "minutes"} and (ROOT / OWN_INPUTS["file"]).is_file()
+    assert int(re.search(r"timeout-minutes: (\d+)", text)[1]) > int(OWN_INPUTS["minutes"]) + github.SPARE_SECONDS / 60
+
+
+def test_our_own_workflow_with_the_real_example(tmp_path):
+    """The same step as on GitHub, with the inputs of the file. So we know the right summary before it runs there."""
+    shutil.copytree(ROOT / "friend", tmp_path / "project" / "friend")
+    (tmp_path / "temp").mkdir()
+    code, page, log = check(tmp_path / "project", **OWN_INPUTS)
+    assert code == 0 and page.startswith("## bugcheck: 1 noticed, 1 partly noticed, 1 not noticed\n")
+    assert [line for line in page.splitlines() if line.startswith("| `")] == [
+        "| `busy` | **not noticed by this command** | bugcheck changed it, and the command still passed: flipped, stuck at 0, stuck at 1 |",
+        "| `count` | **partly noticed by this command** | bugcheck changed it, and the command still passed: flipped, stuck at 1. "
+        "The command failed, as it should: stuck at 0 |",
+        "| `done` | noticed | The command failed, as it should: flipped, stuck at 0, stuck at 1 |"]
+    assert "bugcheck: 1 noticed, 1 partly noticed, 1 not noticed. See the summary of this run.\n" in log
+    assert list((tmp_path / "temp").iterdir()) == []
 
 
 def test_results(project):

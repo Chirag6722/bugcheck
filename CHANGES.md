@@ -4,6 +4,8 @@
 
 ## 0.2.0
 
+Public since 29 December 2026.
+
 **In short:** there is one new answer, `PIN NOT CHECKED`. Some outputs that were `CAN'T TELL` get it now. The rules for `CHECKED`, `CHECKED?`, `PARTLY CHECKED` and `NOT CHECKED` are the same as before.
 
 ### The new answer `PIN NOT CHECKED`
