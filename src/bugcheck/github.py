@@ -16,6 +16,7 @@ import contextlib
 import os
 import re
 import secrets
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -36,6 +37,7 @@ SPARE_SECONDS = 60  # bugcheck stops itself. Only if that does not work, we stop
 MOST_BYTES = 900_000  # GitHub shows no summary over 1 MiB
 REASON = 1000  # letters. All three breaks of an output can have a reason, and the end often says what to do
 NOTHING = "This says nothing about your tests."
+KEPT = "bugcheck-result/bugcheck-result.json"  # in the temporary folder of the job. The next step of action.yml uploads it for comment.py
 
 
 class WrongSetup(Exception):
@@ -204,7 +206,7 @@ def summary(path):
 
 def inputs():
     """Returns the words for bugcheck, and the limit in seconds."""
-    given = {name: os.environ.get("BUGCHECK_" + name.upper(), "").strip() for name in ("file", "test", "module", "minutes")}
+    given = {name: os.environ.get("BUGCHECK_" + name.upper(), "").strip() for name in ("file", "test", "module", "minutes", "comment")}
     for name in "file", "test":
         if not given[name]:
             raise WrongSetup(f"The input {code(name)} is missing.")
@@ -213,6 +215,8 @@ def inputs():
     minutes = given["minutes"] or "20"
     if not re.fullmatch(r"\d{1,4}(\.\d+)?", minutes, re.ASCII) or not float(minutes):
         raise WrongSetup(f"The input {code('minutes')} must be a number above 0, and not {code(minutes)}.")
+    if given["comment"] not in ("", "true", "false"):
+        raise WrongSetup(f"The input {code('comment')} must be true or false, and not {code(given['comment'])}.")
     # With "=", a name that begins with "-" is no option
     words = ["--project=.", f"--file={given['file']}", f"--test={given['test']}", f"--minutes={minutes}"]
     return words + [f"--module={given['module']}"] * bool(given["module"]), float(minutes) * 60
@@ -267,6 +271,21 @@ def end(process):
             process.wait()
 
 
+def keep(path):
+    """Saves the results file for the comment under a pull request. If that does not work, there is no comment, but still a summary."""
+    if os.environ.get("BUGCHECK_COMMENT", "").strip() != "true":
+        return
+    place = os.environ.get("RUNNER_TEMP")
+    try:
+        if not place:
+            raise OSError("without this folder, the file would land in the project")
+        target = Path(place) / KEPT
+        target.parent.mkdir(exist_ok=True)
+        shutil.copyfile(path, target)
+    except OSError:
+        print("bugcheck: the result could not be saved for the comment", flush=True)
+
+
 def check():
     """Returns the summary and the colour."""
     folder = None
@@ -274,6 +293,7 @@ def check():
         words, seconds = inputs()
         folder = Path(tempfile.mkdtemp(prefix="bugcheck-results-"))
         run([*words, f"--json={folder / 'results.json'}"], seconds)
+        keep(folder / "results.json")
         return summary(folder / "results.json")
     except WrongSetup as error:
         return could_not_start(str(error)), RED

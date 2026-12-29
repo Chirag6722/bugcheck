@@ -1,0 +1,9 @@
+name: bugcheck comment
+description: Not tried on GitHub yet, please do not use it. Writes a comment, in a workflow that never gets the code of the pull request
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BUGCHECK_TOKEN: ${{ github.token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/../src/bugcheck/talk.py"

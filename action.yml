@@ -13,6 +13,9 @@ inputs:
   minutes:
     description: Stop after this time, without an answer. The job's own timeout-minutes must be longer
     default: "20"
+  comment:
+    description: Not tried on GitHub yet, please leave it out. It saves the result, so that a second workflow can write a comment
+    default: "false"
 runs:
   using: composite
   steps:
@@ -22,4 +25,13 @@ runs:
         BUGCHECK_TEST: ${{ inputs.test }}
         BUGCHECK_MODULE: ${{ inputs.module }}
         BUGCHECK_MINUTES: ${{ inputs.minutes }}
+        BUGCHECK_COMMENT: ${{ inputs.comment }}
       run: python3 -I "$GITHUB_ACTION_PATH/src/bugcheck/github.py"
+    - if: inputs.comment == 'true'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bugcheck-result
+        path: ${{ runner.temp }}/bugcheck-result/bugcheck-result.json
+        if-no-files-found: warn
+        retention-days: 1

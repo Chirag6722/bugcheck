@@ -72,7 +72,7 @@ def environment(project, **inputs):
     part = ACTION.split("\ninputs:\n")[1].split("\nruns:\n")[0]
     given = {each[0]: (re.findall(r'^    default: "(.*)"$', each[1], re.M) or [""])[0]
              for each in re.findall(r"^  (\w+):\n((?:    .*(?:\n|$))+)", part, re.M)}
-    assert list(given) == ["file", "test", "module", "minutes"]
+    assert list(given) == ["file", "test", "module", "minutes", "comment"]
     given.update({"file": "d.v", "test": f"{shlex.quote(sys.executable)} stand_in.py"})
     given.update(inputs)
     names = dict(re.findall(r"^        (\w+): \$\{\{ inputs\.(\w+) \}\}$", ACTION, re.M))
@@ -109,7 +109,7 @@ def test_the_setup_page_fits_the_action():
     example, = re.findall(r"```yaml\n(.*?)```", page, re.S)
     wanted = dict(re.findall(r"^  (\w+):\n    description: .*\n    (required: true|default: .*)$", ACTION, re.M))
     given = dict(re.findall(r"^          (\w+): (.*)$", example.split("uses: Chirag6722/bugcheck@FULL_COMMIT\n")[1], re.M))
-    assert len(wanted) == 4 and {name for name, how in wanted.items() if how == "required: true"} <= given.keys() <= wanted.keys()
+    assert len(wanted) == 5 and {name for name, how in wanted.items() if how == "required: true"} <= given.keys() <= wanted.keys()
     assert (FIFO / given["file"]).is_file() and (FIFO / given["test"].split()[-1]).is_dir()
     assert int(re.search(r"timeout-minutes: (\d+)", example)[1]) > int(given["minutes"]) + github.SPARE_SECONDS / 60
     assert re.search(r"^permissions:\n  contents: read\njobs:$", example, re.M) and "persist-credentials: false" in example
@@ -117,7 +117,9 @@ def test_the_setup_page_fits_the_action():
     assert set(re.findall(r"uses: \S+@(\S+)", example)) == {"FULL_COMMIT"}
     table = page.split("| Word | Meaning |")[1].split("\n\n")[0]
     assert set(re.findall(r"^\| (.+?) \|", table, re.M)) == set(github.WORDS.values())
-    assert set(re.findall(r"^\| `(\w+)` \|", page, re.M)) == {*wanted, "FULL_COMMIT"}
+    assert set(re.findall(r"^\| `(\w+)` \|", page, re.M)) == {*wanted, "FULL_COMMIT"} - {"comment"}
+    # Until we have tried the comment on GitHub, no page speaks about it, and the input says so
+    assert ACTION.split("\n  comment:\n    description: ")[1].startswith("Not tried on GitHub yet, please leave it out.") and "comment:" not in page
     assert "We have tried this on GitHub only once" in page.split("\n## ")[0]  # this must be changed when it is not true any more
 
 
