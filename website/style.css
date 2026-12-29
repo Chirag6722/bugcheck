@@ -92,6 +92,7 @@ pre del { color: var(--strip-bad); text-decoration: none; } pre ins { color: var
 .steps li::before { content: counter(step); font: 700 34px/1 var(--mono); letter-spacing: -.05em; color: var(--green); }
 .steps p { margin: 0; font-size: 17px; } .steps .small { grid-column: 3; margin-top: 12px; font-size: 15px; }
 .command { position: relative; } .command pre { padding-right: 104px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.command code span { display: inline-block; max-width: 100%; }
 .command .button { position: absolute; right: 8px; top: 8px; }
 .command .button, .title .button { min-height: 40px; padding: 7px 14px; border-color: #ffffff33; background: var(--strip2); color: var(--strip-text); font-size: 16px; }
 .careful { margin-top: 14px; padding: 22px 26px 8px; border-radius: 8px; background: var(--waitbg); } .careful h3 { color: var(--wait); } .careful p { max-width: 56em; font-size: 17px; }

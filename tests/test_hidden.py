@@ -131,7 +131,7 @@ def test_the_file_and_the_page(tmp_path):
     assert data["designs"][0]["hidden"] == ["the macro `OUT (line 3)"]
     page = report_page.page(data)
     assert "bugcheck found no gap, but there can be outputs that it cannot see." in page
-    assert "The tests noticed every mistake that" not in page and "The results of all" not in page
+    assert "The tests noticed every mistake that changed an output" not in page and "The results of all" not in page
     warning = re.search(r'<p class="warning">.*?</p>', page, re.S)[0]
     assert "There can be more outputs." in warning and "the macro `OUT (line 3)" in warning and "<code>d</code>" in warning
 

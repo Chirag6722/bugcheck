@@ -1,13 +1,16 @@
 """bugcheck's recorder can disturb the user's tests. Then bugcheck must not say that these tests fail. Needs Icarus Verilog.
 
-Most test commands here find out for themselves if the recorder is there. So their answers do not depend on luck. The last two
-are cases that really happened.
+Most test commands here find out for themselves if the recorder is there. So their answers do not depend on luck. Two are
+cases that really happened.
 """
+
+import os
 
 import pytest
 
 from bugcheck import cli, plant, record
 from test_command import private_temp  # noqa: F401
+from test_notes import clock  # noqa: F401
 
 DESIGN = """`timescale 1ns/1ps
 module d(input clk, output reg q);
@@ -32,7 +35,7 @@ RUN = f"{BUILD} && vvp -n sim.vvp +end"
 RECORDED = "command -v vvp | grep -q /programs/"  # true if the tests find bugcheck's own vvp
 SEEN = "grep -q 'last line' out"
 
-FAIL_ALONE = "the tests fail on a copy of the unchanged design. Fix that first."
+FAIL_ALONE = "the tests fail on a copy of the unchanged design. A test, the command or the design itself can be wrong. First find out which one."
 BLAMES = FAIL_ALONE, "the tests fail even when bugcheck edits the file"
 
 
@@ -105,3 +108,19 @@ def test_cases_that_really_happened(run, test):
     for _ in range(5):
         code, text = run(record, test)
         assert code == 2 and no_blame(text), text
+
+
+@pytest.mark.parametrize("tool", [record, plant])
+def test_the_last_file_of_the_recorder_comes_during_the_clean_up(run, tool, clock, monkeypatch):  # noqa: F811
+    """This happened with "timeout" above, but not each time. Here a last file comes each time, in the way in which the recorder writes it."""
+    unlink, late = os.unlink, []
+
+    def remove_and_write(path, *args, **options):
+        unlink(path, *args, **options)
+        if os.fspath(path).endswith(".end") and not late:
+            late.append(folder := options["dir_fd"])
+            os.close(os.open("999.part", os.O_CREAT | os.O_WRONLY, dir_fd=folder))
+            os.rename("999.part", "999.end", src_dir_fd=folder, dst_dir_fd=folder)
+    monkeypatch.setattr(os, "unlink", remove_and_write)
+    code, text = run(tool, RUN)
+    assert code == 0 and late and len(clock.waits) == 1 and "could not remove" not in text, text

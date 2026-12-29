@@ -57,6 +57,8 @@ ls
 
 You should see these names: `README.md  bugcheck  bugcheck-report  example`
 
+**If you already have an older bugcheck,** do not download it again. Type `git pull` in the folder `bugcheck`. [This page](https://github.com/Chirag6722/bugcheck/blob/main/CHANGES.md) says what is new.
+
 ## Step 3: look for gaps in a test
 
 The folder `example` has the design of a small timer, like one for eggs: you press start, it counts ten steps, and then it rings once. It has three outputs:
@@ -167,7 +169,7 @@ Go to your project folder, and type the path to bugcheck. If you typed `git clon
 - **The page shows your test command exactly as you typed it.** So never write a password in it.
 - [This page](https://github.com/Chirag6722/bugcheck/blob/main/docs/details.md#add-your-own-words-to-the-page) shows how to add your own texts to the page (`--texts`).
 
-## The five answers
+## The six answers
 
 | Answer | Meaning |
 |---|---|
@@ -175,11 +177,12 @@ Go to your project folder, and type the path to bugcheck. If you typed `git clon
 | `CHECKED?` | The tests missed nothing, but at least one break only made them run without an end, and bugcheck stopped them. You decide if that counts as noticed. |
 | `PARTLY CHECKED` | The tests noticed some breaks and missed some. |
 | `NOT CHECKED` | The tests missed every break that changed something. |
+| `PIN NOT CHECKED` | The tests passed while only the pin was wrong. With the wrong value inside the design too, a test failed, or the simulation did not end. |
 | `CAN'T TELL` | There is no reliable answer. The reason is next to it. |
 
-Each break has a word too: `failed` (a test failed, good), `passed` (nobody noticed, also in a second run), `did not end` (bugcheck stopped the simulation after about 2.7 to 3 times its normal simulated time, and no test had failed), `no change` (the output has this value all the time anyway) and `can't tell`.
+Each break has a word too: `failed` (a test failed, good), `passed` (nobody noticed, also in a second run), `pin missed` (nobody noticed while only the pin was wrong), `did not end` (bugcheck stopped the simulation after about 2.7 to 3 times its normal simulated time, and no test had failed), `no change` (the output has this value all the time anyway) and `can't tell`.
 
-**You will probably see this reason:** `noticed only when the design itself also saw the wrong value`. **What to do:** let your test compare this output itself with the right value, in every step. Then the answer can become `CHECKED`. The reason comes when the design also uses the output inside, for example a counter that is an output. Your tests passed while only the outside saw the wrong value, so maybe no test looks at this output. When the design used the wrong value too, a test failed, or the simulation only did not end. The reason says "noticed" for both.
+**`PIN NOT CHECKED`: what to do.** Let your test compare this output itself with the right value, in every step. Then the answer can become `CHECKED`. You get this answer if the design also uses the output inside, for example a counter that is an output. If no break of this output has `passed`, and the design checks this signal itself or nobody uses this pin, you can leave it.
 
 **Two answers need your own look:**
 

@@ -56,11 +56,6 @@
       }
     }
   },
-  "example of can't tell": {
-    "only on the wire outside the chip": "passed",
-    "inside the chip too": "did not end",
-    "reason": "noticed only when the design itself also saw the wrong value"
-  },
   "install": {
     "24.04": {
       "seconds for each install line": [

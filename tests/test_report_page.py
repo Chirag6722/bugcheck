@@ -121,15 +121,16 @@ def test_all_four_results_and_the_reason(tmp_path):
     code, html = make(tmp_path, GOOD)
     rows = [row[0] for row in Page(html).rows[1:]]
     assert code == 0
-    assert rows[::2] == ["q ✓ CHECKED", "top ✕ NOT CHECKED", "half ~ PARTLY CHECKED", "io ? CAN'T TELL"]
-    assert rows[1::2] == [NO_DESCRIPTION] * 3 + [f"{NO_DESCRIPTION} it works in both directions"]
+    assert rows == ["q ✓ CHECKED", "top ✕ NOT CHECKED", "half ~ PARTLY CHECKED", "io ? CAN'T TELL", "it works in both directions"]
+    rows = [row[0] for row in Page(make(tmp_path, GOOD, texts())[1]).rows[1:]]  # one description is there, so the others are missing
+    assert rows[1::2] == ["The number.", "The highest bit.", NO_DESCRIPTION, f"{NO_DESCRIPTION} it works in both directions"]
 
 
 @pytest.mark.parametrize("result", report_page.RESULTS)
 def test_page_never_works_out_a_result(tmp_path, result):
     # The breaks do not fit to most of these results. The page must still show what the file says.
     data = copy.deepcopy(GOOD)
-    data["run"]["rules"] = 3  # "CHECKED?" is new there
+    data["run"]["rules"] = report_page.NEWEST_RULES  # they know every result
     data["designs"][0]["outputs"] = [{**GOOD["designs"][0]["outputs"][1], "result": result, "reason": "a reason"}]
     code, html = make(tmp_path, data)
     assert code == 0 and Page(html).rows[1][0] == f"top {report_page.RESULTS[result][1]} {result}"
@@ -182,8 +183,8 @@ BAD_FILES = {
     "design twice": (lambda d, m, o: d["designs"].append(m), 'design 2: "d" in rtl/d.v is there twice'),
     "no version": (lambda d, m, o: d["run"].pop("bugcheck"), 'run: "bugcheck" is missing'),
     "empty version": (lambda d, m, o: d["run"].update(bugcheck=" "), '"bugcheck" must be a text, and not empty'),
-    "unknown rules": (lambda d, m, o: d["run"].update(rules=4), 'run: "rules" must be one of: 1, 2, 3'),
-    "rules are a text": (lambda d, m, o: d["run"].update(rules="2"), 'run: "rules" must be one of: 1, 2, 3'),
+    "unknown rules": (lambda d, m, o: d["run"].update(rules=5), 'run: "rules" must be one of: 1, 2, 3, 4'),
+    "rules are a text": (lambda d, m, o: d["run"].update(rules="2"), 'run: "rules" must be one of: 1, 2, 3, 4'),
     "seed is a text": (lambda d, m, o: d["run"].update(seed="1"), '"seed" must be a whole number'),
     "other format": (lambda d, m, o: d.update(format="bugcheck result 2"), '"format" is "bugcheck result 2"'),
     "notes is a text": (lambda d, m, o: d.update(notes="x"), '"notes" must be a list of texts'),
@@ -380,7 +381,7 @@ def texts(**change):
 
 def listed(html):
     """The outputs in the lists above the tables: name, description, and the rest."""
-    found = re.findall(r"<li><h3><code>(.*?)</code>.*?</h3><p class=\"does\">(.*?)</p>(.*?)</li>", html, re.S)
+    found = re.findall(r"<li><h3><code>(.*?)</code>.*?</h3>(?:<p class=\"does\">(.*?)</p>)?(.*?)</li>", html, re.S)
     return [[re.sub("<.*?>", "", part) for part in each] for each in found]
 
 
@@ -398,7 +399,7 @@ def test_texts_are_on_the_page(tmp_path):
 def test_without_texts_nothing_is_invented(tmp_path):
     code, html = make(tmp_path, GOOD)
     assert code == 0 and "<h1>2 of 4 outputs can be wrong, and the tests still pass.</h1>" in html
-    assert [does for _, does, _ in listed(html)] == [NO_DESCRIPTION] * 4
+    assert NO_DESCRIPTION not in html and [does for _, does, _ in listed(html)] == [""] * 4
     assert "serious" not in html and "Not from bugcheck" not in html and "bugcheck-report --help" in html
 
 
@@ -417,12 +418,13 @@ ALL_FAILED = (FAILED,) * 3
 
 
 @pytest.mark.parametrize("breaks, sentence", [
-    ([ALL_FAILED] * 2, "The tests noticed every mistake that bugcheck tried."),
+    ([ALL_FAILED] * 2, "The tests noticed every mistake that changed an output."),
+    ([(FAILED, SAME, FAILED)] * 2, "The tests noticed every mistake that changed an output."),
     ([ALL_FAILED, (UNCLEAR,) * 3], "bugcheck found no gap, but it cannot tell for 1 of 2 outputs."),
     ([(UNCLEAR,) * 3, (FAILED, PASSED, FAILED)], "1 of 2 outputs can be wrong in some ways, and the tests still pass."),
     ([(PASSED,) * 3, ALL_FAILED], "1 of 2 outputs can be wrong, and the tests still pass."),
     ([(FAILED, PASSED, FAILED), (PASSED,) * 3], "2 of 2 outputs can be wrong, and the tests still pass."),
-    ([(STUCK,) * 3, ALL_FAILED], "The tests noticed every mistake that bugcheck tried, but 1 of 2 outputs only because the "
+    ([(STUCK,) * 3, ALL_FAILED], "The tests noticed every mistake that changed an output, but 1 of 2 outputs only because the "
                                  "tests got stuck."),
 ])
 def test_plain_sentence(tmp_path, breaks, sentence):
@@ -437,6 +439,13 @@ def test_the_first_sentence_counts_partly_checked_outputs_too(tmp_path):
     html = make(tmp_path, data)[1]
     assert counts(html) == {"NOT CHECKED": 1, "PARTLY CHECKED": 2, "CAN'T TELL": 2, "CHECKED?": 1, "CHECKED": 1}
     assert "<h1>3 of 7 outputs can be wrong, and the tests still pass.</h1>" in html
+
+
+@pytest.mark.parametrize("breaks, title", [([ALL_FAILED] * 2, "The outputs"), ([ALL_FAILED, (UNCLEAR,) * 3], "The other outputs"),
+                                           ([ALL_FAILED, (PASSED,) * 3], "The other outputs")])
+def test_other_outputs_only_after_a_problem(tmp_path, breaks, title):
+    html = make(tmp_path, outputs_with(*breaks))[1]
+    assert re.findall(r"<h2>(The .*outputs)</h2>", html) == [title]
 
 
 # Problems that a review found. Each of these tests failed before.
@@ -604,7 +613,7 @@ def test_notes_from_the_texts(tmp_path):
     assert '<h2>Notes from the author of this report</h2><ul class="notes"><li>There are older tests, too.</li></ul>' in html
 
 
-FIX = "No test fails when this output is wrong. Add a check that compares it with the right value."
+FIX = "No test fails when this output is wrong. Add a check that compares it with the right value, in every step."
 ALWAYS = "In these tests this output is always {} (all of its bits). If it can have another value, a test must make that happen."
 
 
@@ -687,5 +696,17 @@ def test_an_old_file_keeps_its_rules(tmp_path):
     """The rules changed on 26 December 2026. Results from before stay as they are, and the page says which rules they used."""
     old = make(tmp_path, GOOD)[1]
     new = make(tmp_path, {**GOOD, "run": {**GOOD["run"], "rules": 2}})[1]
-    assert "The first rules. Each break ran once." in old and "second rules" not in old
-    assert "The second rules. A missed break ran once more, alone" in new and "first rules" not in new
+    assert "Each break ran once." in old and "(Version 1 of these rules.)" in old and "(Version 2" not in old
+    assert "A missed break ran once more, alone" in new and "(Version 2 of these rules.)" in new and "Each break ran once" not in new
+
+
+def test_an_unclear_output_gets_advice_and_does_not_stand_beside_the_good_ones(tmp_path):
+    """A beginner saw CAN'T TELL between the good outputs, without a word on what to do."""
+    data = outputs_with(ALL_FAILED, (UNCLEAR,) * 3, ("-",) * 3)
+    html = make(tmp_path, data)[1]
+    assert re.findall(r"<h2>(.*outputs|Look.*)</h2>", html) == ["Look at these yourself", "The other outputs"]
+    assert html.index("Look at these yourself") < html.index("<code>out1</code>") < html.index("The other outputs") < html.index("<code>out0</code>")
+    advice = {name: rest for name, _, rest in listed(html)}
+    assert advice["out1"].endswith("First look at the reason. Then let a test compare this output with the right value, in every step, and run bugcheck again.")
+    assert advice["out2"].endswith("bugcheck could not break this output. So look yourself if a test compares it with the right value.")
+    assert "What to do next" not in advice["out0"]

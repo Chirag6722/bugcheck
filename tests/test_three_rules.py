@@ -15,7 +15,9 @@ from test_notes import ALL, row, run  # noqa: F401
 
 def test_a_miss_that_does_not_come_again_is_no_answer(run, tmp_path):  # noqa: F811
     code, out, errors = run(notes=ALL, diary=str(tmp_path / "diary"), second="top is wrong")
-    assert code == 2 and row(out).startswith("top CAN'T TELL can't tell can't tell can't tell missed once, but"), errors
+    assert code == 2 and row(out) == (
+        "top CAN'T TELL can't tell can't tell can't tell flipped: missed once, but in a second run alone and with the flip written in another "
+        "way: failed; stuck at 0 and stuck at 1: missed once, but in a second run alone: failed"), errors
     assert "passed" not in row(out)
 
 
@@ -86,7 +88,7 @@ def test_a_command_that_may_never_fail(run, monkeypatch):  # noqa: F811
     code, out, errors = run(notes=ALL, slow_error=True)
     assert code == 2 and not out and "does not know if this test command can report a failure" in errors
     assert 'later no break got the answer "failed"' in errors
-    assert "They fail, so they use it" not in errors
+    assert "so they use this file" not in errors
     # "Did not end" is no proof, because bugcheck itself ended that run. "~top" is in the flipped output only
     code, out, errors = run(notes=ALL, slow_error=True, hangs="after our limit", only="~top")
     assert code == 2 and not out and "flipped: did not end" in errors

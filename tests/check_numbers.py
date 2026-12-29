@@ -210,7 +210,7 @@ class Facts:
     def __init__(self):
         timer, repaired = Run("timer"), Run("timer-repaired")
         saved = json.loads((SAVED / "recorded.json").read_text(encoding="utf-8"))
-        board, example, install = saved["board"], saved["example of can't tell"], saved["install"]
+        board, install = saved["board"], saved["install"]
         version = ".".join(find(r'^version = "([\d.]+)"$', "pyproject.toml").split(".")[:2])
         python = find(r'^requires-python = ">=([\d.]+)"$', "pyproject.toml")
         jobs = int(find(r'^    parser\.add_argument\("--jobs", type=int, default=(\d+),', "src/bugcheck/cli.py"))
@@ -261,7 +261,6 @@ class Facts:
              "friend/README.md"),
             (README, "shows how {} new lines repair the test", [word(len(added))], "test.v and better_test.v"),
             (README, "## The {} answers", [word(len(report_page.RESULTS))], "report_page.py, RESULTS"),
-            (README, "- \"{}\": let your test compare this output itself", [example["reason"]], from_logs),
             (README, "such as a network port. {} copies run at the same time.", [word(jobs).capitalize()], "cli.py, --jobs"),
             (README, "It has been tried only with Icarus Verilog {} and Verilator {}.\n", [icarus, verilator], from_logs),
             (README, "[Apache License {}](https://", [licence], "LICENSE"),

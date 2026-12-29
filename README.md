@@ -1,6 +1,6 @@
 # bugcheck
 
-**This is an early version, 0.1.** The [website](https://chirag6722.github.io/bugcheck/) shows in pictures what bugcheck does.
+**This is an early version, 0.2.** The [website](https://chirag6722.github.io/bugcheck/) shows in pictures what bugcheck does.
 
 bugcheck shows which outputs of a Verilog design your tests do not check.
 
@@ -24,6 +24,8 @@ git clone https://github.com/Chirag6722/bugcheck
 cd bugcheck/friend
 ```
 
+If you already have an older version, type `git pull` in the folder `bugcheck`. [What is new](https://github.com/Chirag6722/bugcheck/blob/main/CHANGES.md) says what is different, also in the exit codes.
+
 ## Your first report
 
 > **Careful: bugcheck runs the project's own tests directly on your computer.** This code can read your files and use the internet, as if you started the tests yourself. bugcheck has no container of its own. So only use it on projects that you trust, or run it in a container or a virtual machine.
@@ -35,7 +37,7 @@ This checks a small timer that comes with bugcheck. It has three outputs, and it
 ./bugcheck-report result.json report.html
 ```
 
-The test command runs inside a copy of the project folder, here `example`. So it says only `timer.v`. While it runs, you read "They fail, so they use it". That is good news: the test noticed a deliberate error, so it really uses this design file.
+The test command runs inside a copy of the project folder, here `example`. So it says only `timer.v`. While it runs, you read "They fail, as they should: so they use this file". That is good news: the test noticed a deliberate error, so it really uses this design file.
 
 Open `report.html` in your browser. It is in the folder `friend`. It should say **1 NOT CHECKED, 1 PARTLY CHECKED, 1 CHECKED**: nobody looks at the output `busy`, and `count` is only partly checked. [This page](https://github.com/Chirag6722/bugcheck/blob/main/friend/README.md#step-4-repair-the-test) shows how two new lines repair the test.
 
@@ -61,13 +63,12 @@ Go to your project folder, and type the path to bugcheck. If you typed `git clon
 - **Use only paths inside the project.** If your tests use the full path of the real project, such as `/home/me/mychip/build`, [they can still write there](https://github.com/Chirag6722/bugcheck/blob/main/docs/details.md#limits), and not in the copy.
 - **If your tests need Python packages,** for example cocotb, first activate the Python environment in which they run. It needs Python 3.10 or newer. You can also install bugcheck there, with `pip install -e ~/bugcheck`, or with `uv pip install -e ~/bugcheck` if uv made the environment. Then the commands are only `bugcheck` and `bugcheck-report`.
 
-## The five answers
+## The six answers
 
-**`CAN'T TELL` is not an error, and not a bad mark for your test.** You can see it if your design reads the output itself, for example a counter or a "valid" signal. With only the wire outside wrong, the tests passed. With the wrong value inside the design too, they failed or did not end. So bugcheck does not know if your tests look at this output, or only at what the design does with it.
+**`PIN NOT CHECKED` means: your tests did not notice that this pin was wrong.** You can see it if your design reads the output itself, for example a counter or a "valid" signal. The tests passed while only the pin was wrong. Only when the design itself used the wrong value too, a test failed, or the simulation did not end. **What to do:** let your test compare this output itself with the right value, in every step. Then the answer can become `CHECKED`.
 
-The table gives the reason. What you can do:
+**`CAN'T TELL` is not an error, and not a bad mark for your test.** The table gives the reason. What you can do:
 
-- "noticed only when the design itself also saw the wrong value": let your test compare this output itself with the right value, in every step. Then the answer can become `CHECKED`.
 - "the tests printed an error but did not fail": let the test call `$fatal`, as above.
 - "the time ran out": maybe your design file has no `` `timescale `` line, and is compiled before a test bench that has one. Then copy that line into the design file.
 
@@ -75,6 +76,7 @@ The table gives the reason. What you can do:
 |---|---|
 | `NOT CHECKED` | Every break that changed something passed. The output was wrong, and the tests did not notice, also in a second run. |
 | `PARTLY CHECKED` | Some breaks passed and some were noticed. |
+| `PIN NOT CHECKED` | The tests passed while only the pin was wrong. See above. |
 | `CHECKED` | Every break that changed something was noticed. |
 | `CHECKED?` | No break was missed, but at least one only made the tests run without an end, and bugcheck stopped them. It is CHECKED only if that counts for you. For a clear answer, give your test bench a time limit that ends with an error, after about twice the normal time. |
 | `CAN'T TELL` | There is no reliable answer. The reason is next to it. |

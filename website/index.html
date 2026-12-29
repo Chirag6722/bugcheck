@@ -164,16 +164,17 @@ cd bugcheck/friend</code></pre></div>
     <li><h3>Copy</h3><p>bugcheck copies your project. Everything below happens in the copy.</p><p class="else">If a link leads out of the copy, to a place where you may write, it stops.</p></li>
     <li><h3>The good design</h3><p>Your tests run on the design as it is. They must pass.</p><p class="else">If they fail, there is no answer.</p></li>
     <li><h3>A deliberate error</h3><p>bugcheck puts an error into the design file. Now your tests must fail.</p><p class="else">If they still pass, they do not use this file, or the command hides the failure. bugcheck then stops and says so.</p></li>
-    <li><h3>The breaks</h3><p>It breaks each output in three ways: every bit flipped, stuck at 0, and stuck at 1. Stuck at 1 means: every bit is 1.</p><p class="else">If your tests pass although the output was wrong, this break is missed. If the design uses this output itself, bugcheck breaks it there too. If your tests fail or do not end only then, it says <code>can't tell</code>. An example: a counter that is an output, and that the design also reads itself.</p></li>
+    <li><h3>The breaks</h3><p>It breaks each output in three ways: every bit flipped, stuck at 0, and stuck at 1. Stuck at 1 means: every bit is 1.</p><p class="else">If your tests pass although the output was wrong, this break is missed. If the design uses this output itself, bugcheck breaks it there too. If your tests fail or do not end only then, they did not notice the wrong pin, and it says <code>pin missed</code>. An example: a counter that is an output, and that the design also reads itself.</p></li>
     <li><h3>Once more, alone</h3><p>Each missed break runs again, with nothing beside it.</p><p class="else">If the second run says something else, this break counts as <code>can't tell</code>.</p></li>
     <li><h3>The good design again</h3><p>If your tests noticed a break, the good design runs again. It must still pass.</p><p class="else">If it fails, there is no answer.</p></li>
-    <li><h3>The answer</h3><p>Each output gets one of five answers.</p></li>
+    <li><h3>The answer</h3><p>Each output gets one of six answers.</p></li>
   </ol>
   <dl class="answers">
     <div class="ok"><dt><code>CHECKED</code></dt><dd>Your tests noticed every break that changed something.</dd></div>
     <div class="wait"><dt><code>CHECKED?</code></dt><dd>They missed no break, but at least one <code>did not end</code>, and bugcheck stopped it. You decide if that counts.</dd></div>
     <div class="bad"><dt><code>PARTLY CHECKED</code></dt><dd>They noticed some breaks and missed some.</dd></div>
     <div class="bad"><dt><code>NOT CHECKED</code></dt><dd>They missed every break that changed something, also in a second run.</dd></div>
+    <div class="wait"><dt><code>PIN NOT CHECKED</code></dt><dd>They passed while only this pin was wrong. Only when the design itself used the wrong value too, a test failed or did not end.</dd></div>
     <div class="wait"><dt><code>CAN'T TELL</code></dt><dd>There is no reliable answer. bugcheck says why.</dd></div>
   </dl>
 </section>
@@ -203,7 +204,7 @@ cd bugcheck/friend</code></pre></div>
 </section>
 </main>
 
-<footer><p>This is an early version, 0.1. The program, its tests and this website are on <a href="https://github.com/Chirag6722/bugcheck">GitHub</a>. You may use them, also in a company: our own work has the <a href="https://github.com/Chirag6722/bugcheck/blob/main/LICENSE">Apache License 2.0</a>. The fonts and the library that draws the board are by others and have their own licences: <a href="fonts/Archivo-LICENSE.txt">Archivo</a>, <a href="fonts/JetBrainsMono-LICENSE.txt">JetBrains Mono</a>, <a href="three/LICENSE.txt">three.js</a>.</p></footer>
+<footer><p>This is an early version, 0.2. The program, its tests and this website are on <a href="https://github.com/Chirag6722/bugcheck">GitHub</a>. <a href="https://github.com/Chirag6722/bugcheck/blob/main/CHANGES.md">What is new</a> in this version. You may use them, also in a company: our own work has the <a href="https://github.com/Chirag6722/bugcheck/blob/main/LICENSE">Apache License 2.0</a>. The fonts and the library that draws the board are by others and have their own licences: <a href="fonts/Archivo-LICENSE.txt">Archivo</a>, <a href="fonts/JetBrainsMono-LICENSE.txt">JetBrains Mono</a>, <a href="three/LICENSE.txt">three.js</a>.</p></footer>
 <script src="copy.js"></script>
 <script src="replay.js"></script>
 </body>

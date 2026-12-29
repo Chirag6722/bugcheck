@@ -305,6 +305,13 @@ def test_a_mark_without_a_reason_is_not_accepted(tmp_path, marks, capsys):
     assert plant.main(["--project", str(FIFO), "--file", "rtl/fifo.v", "--test", "true", "--allowed", str(tmp_path / "marks")]) == 4
 
 
+@pytest.mark.parametrize("program", [plant, record])
+def test_a_wrong_module_name_is_a_wrong_setup(program, capsys):
+    """The help says 4 for this. Until version 0.1 it was 2."""
+    words = ["--project", str(FIFO), "--file", "rtl/fifo.v", "--test", "true", "--module", "nobody"]
+    assert program.main(words) == 4 and "there is no module nobody in this file, only fifo" in capsys.readouterr().err
+
+
 # The dangers of the plan. None of them may give "changed, but not noticed" or "caught"
 
 def test_an_edit_that_changes_nothing(project):

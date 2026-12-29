@@ -34,6 +34,7 @@ GREEN, RED = 0, 1
 START = "import sys; sys.path.insert(0, sys.argv.pop(1)); from bugcheck.cli import main; sys.exit(main())"
 SPARE_SECONDS = 60  # bugcheck stops itself. Only if that does not work, we stop it after this time
 MOST_BYTES = 900_000  # GitHub shows no summary over 1 MiB
+REASON = 1000  # letters. All three breaks of an output can have a reason, and the end often says what to do
 NOTHING = "This says nothing about your tests."
 
 
@@ -76,12 +77,14 @@ def listed(names):
 def what_happened(output):
     """One table cell. It says only what the breaks show."""
     breaks = output["breaks"]
-    missed, failed, stuck, endless, same, unclear = (
+    missed, failed, stuck, endless, same, unclear, pin = (
         [name for name in report_page.BREAKS if breaks[name] == did]
-        for did in ("passed", "failed", "got stuck", "did not end", "no change", "can't tell"))
+        for did in ("passed", "failed", "got stuck", "did not end", "no change", "can't tell", "pin missed"))
     parts = []
     if missed:
         parts.append(f"bugcheck changed it, and the command still passed: {listed(missed)}")
+    if pin:
+        parts.append(f"bugcheck changed only the pin, and the command still passed: {listed(pin)}")
     if failed:
         parts.append(f"The command failed, as it should: {listed(failed)}")
     if stuck:
@@ -91,17 +94,23 @@ def what_happened(output):
     if same and len(same) < len(breaks):  # with all three it never has a value, and the reason says so
         parts.append(f"No change, because it has this value all the time in these tests: {listed(same)}")
     if output["result"] == "CAN'T TELL":
-        parts.append(("Not clear" + (f" ({listed(unclear)})" if unclear else "")) + f": {code(output['reason'])}")
+        parts.append(("Not clear" + (f" ({listed(unclear)})" if unclear else "")) + f": {code(output['reason'], REASON)}")
+        parts += filter(None, [report_page.seed_advice(output["reason"])])
     elif unclear:
         parts.append(f"Not clear: {listed(unclear)}")
+    elif output["result"] == report_page.PIN_WORD:
+        why = output.get("reason", "").strip()
+        parts += [code(why, REASON)] * bool(why) + [report_page.pin_advice(breaks.values())]
     elif missed and output.get("reason", "").strip() not in ("", report_page.ONLY_NO_END):
-        parts.append(f"In at least one run: {code(output['reason'])}")
+        parts.append(f"In at least one run: {code(output['reason'], REASON)}")
     return ". ".join(parts)
 
 
 WORDS = {"NOT CHECKED": "**not noticed by this command**", "PARTLY CHECKED": "**partly noticed by this command**",
+         report_page.PIN_WORD: "**not noticed on the pin**",
          "CAN'T TELL": "can't tell", "CHECKED?": "noticed, but only if a test that does not end counts for you", "CHECKED": "noticed"}
-COUNTED = {"CHECKED": "noticed", "CHECKED?": "noticed only if a test that does not end counts for you", "PARTLY CHECKED": "partly noticed", "NOT CHECKED": "not noticed", "CAN'T TELL": "can't tell"}
+COUNTED = {"CHECKED": "noticed", "CHECKED?": "noticed only if a test that does not end counts for you", "PARTLY CHECKED": "partly noticed",
+           report_page.PIN_WORD: "not noticed on the pin", "NOT CHECKED": "not noticed", "CAN'T TELL": "can't tell"}
 
 
 def results(data):
@@ -109,7 +118,7 @@ def results(data):
     hidden = design.get("hidden", [])
     outputs = design["outputs"]
     counts = {result: sum(output["result"] == result for output in outputs) for result in COUNTED}
-    missed = [output for output in outputs if "passed" in output["breaks"].values()]
+    missed = [output for output in outputs if {"passed", "pin missed"} & set(output["breaks"].values())]
     all_breaks = {did for output in outputs for did in output["breaks"].values()}
     lines = ["## bugcheck: " + ", ".join(f"{count} {COUNTED[result]}" for result, count in counts.items() if count)
              + ", and there can be outputs that bugcheck cannot see" * bool(hidden), ""]
@@ -118,7 +127,7 @@ def results(data):
     if hidden:
         lines += [f"**There can be more outputs.** bugcheck does not know what is in: {listed(map(code, hidden[:10]))}"
                   + f", and {len(hidden) - 10} more places" * (len(hidden) > 10) + ".", ""]
-    if missed and "failed" not in all_breaks:
+    if missed and "failed" not in all_breaks and not any(report_page.shows_a_failure(output.get("reason", "")) for output in outputs):
         lines += ['**First check your test command.** No result below says "The command failed". If your tests do check outputs, '
                   "make sure that the command ends with an error when a test fails. If it does not, the results below "
                   "can be wrong.", ""]
@@ -138,13 +147,17 @@ def results(data):
     if len(rows) < len(outputs):
         lines += [f"**{len(outputs) - len(rows)} more outputs are not in this table,** because it would be too long. The "
                   "first line counts all of them.", ""]
+    for line in report_page.never_moved(outputs, code, 10):
+        lines += [line, ""]
+    if report_page.needs_a_check(outputs):
+        lines += [report_page.RIGHT_VALUE, ""]
     if missed:
         lines += ["This can be older than this change. bugcheck did not compare.", ""]
     if counts["CHECKED"] and (hidden or counts["CHECKED"] < len(outputs)):
         lines += ['"Noticed" means only these breaks. Smaller mistakes can still slip through.', ""]
     lines += ["bugcheck changed one output at a time, in a copy of the project. It ran each break that the command did not notice "
-              "a second time, alone. It does not repeat the noticed ones, so tests with random values can give another result "
-              "next time."]
+              "a second time, alone" + ", and a miss only at the pin a third time, with another random seed" * report_page.had_a_third_run(outputs)
+              + ". It does not repeat the noticed ones, so tests with random values can give another result next time."]
     return "\n".join(lines)
 
 

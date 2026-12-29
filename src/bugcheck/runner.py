@@ -358,6 +358,11 @@ def git_lock(project):
     return lock if said.returncode == 0 and lock.exists() else None
 
 
+def seeds(seed):
+    """How the tests get their random seed: cocotb reads one of these two names."""
+    return {"RANDOM_SEED": str(seed), "COCOTB_RANDOM_SEED": str(seed)}
+
+
 class Runner:
     def __init__(self, project, file, command, seed, work, jobs=1, keep=True):
         self.project, self.file, self.command, self.work = Path(project), file, command, Path(work)
@@ -369,8 +374,8 @@ class Runner:
         self.not_sure = set()  # copied, but git does not know them, so one could still be an old build
         self.also = lambda: None  # tells more about the project, for example its version
         self.told = None  # what it told when the start copy was made
-        self.env = {**os.environ, "RANDOM_SEED": str(seed), "COCOTB_RANDOM_SEED": str(seed),
-                    "PYTHONHASHSEED": "0"}
+        self.seed = seed
+        self.env = {**os.environ, **seeds(seed), "PYTHONHASHSEED": "0"}
         self.usual_in_files = set()  # the lines that good runs print or write into files, by in_files()
         self.not_read = set()  # files that are too big, and the user knows it
         self.recorder = None  # a folder with bugcheck's own "vvp". Only runs that ask for it use that
@@ -531,19 +536,20 @@ class Runner:
         with open(design, encoding="utf-8", errors="surrogateescape", newline="") as file:
             return file.read()
 
-    def run(self, name, text=None, seconds=None, error_everywhere=False, recorded=False):
+    def run(self, name, text=None, seconds=None, error_everywhere=False, recorded=False, seed=None):
         """Copies the start copy, puts text in place of the file, and runs the tests there.
 
         With error_everywhere=True, no tool can read any design file in the copy. With recorded=True, the tests use our "vvp".
         That can disturb them a little, so a run that shall say something about the user's tests alone must not use it.
+        seed: a random seed for this run alone. All others get the one of the user.
         """
         with full_disk_is_no_crash(self.work):
-            result = self.run_copy(name, text, seconds, error_everywhere, recorded)
+            result = self.run_copy(name, text, seconds, error_everywhere, recorded, seed)
         if not self.keep:
             remove(self.folder(name))  # what is left stops nothing
         return result
 
-    def run_copy(self, name, text, seconds, error_everywhere, recorded):
+    def run_copy(self, name, text, seconds, error_everywhere, recorded, seed):
         if self.stopped:
             raise KeyboardInterrupt
         folder = self.folder(name)
@@ -573,6 +579,8 @@ class Runner:
                 target.write_text(text, encoding="utf-8", errors="surrogateescape", newline="")
 
         env = self.environment(recorded)
+        if seed is not None:
+            env.update(seeds(seed))
         (folder / "github").mkdir()
         for name in GITHUB_FILES:
             if name in env:

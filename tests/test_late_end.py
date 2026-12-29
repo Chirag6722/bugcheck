@@ -6,7 +6,7 @@ The first case was a false NOT CHECKED.
 import pytest
 
 from bugcheck import cli
-from test_command import CHECKED, NOT_CHECKED, RUN, bugcheck, make_project, private_temp  # noqa: F401
+from test_command import CHECKED, NOT_CHECKED, RUN, TOO, bugcheck, make_project, private_temp  # noqa: F401
 from test_three_rules import NOT_NORMAL
 
 ADDER = """`timescale 1ns/1ps
@@ -68,7 +68,7 @@ def test_tests_that_really_take_five_times_as_long(check):
 def test_an_early_end_with_the_wrong_value_inside_the_design_too(check):
     """The bench looks only at "zero". So a wrong "sum" outside changes nothing, and inside, "stuck at 0" makes the bench wait."""
     code, rows, text = check(f"wire zero; {EARLY}", design=READ, wait="wait (zero == 0);", ports=", .zero(zero)")
-    assert rows["sum"] == ["CAN'T TELL", "passed", "can't tell", "passed", "noticed only when the design itself also saw the wrong value"], text
+    assert rows["sum"] == ["PIN NOT CHECKED", "passed", "pin missed", "passed", f"with at least one break, {TOO}a test fails"], text
 
 
 def test_two_simulations_and_the_first_one_ends_quietly(check):

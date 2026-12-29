@@ -55,7 +55,7 @@ For a second design file, add the last step again with another `file`.
 
 On GitHub, open **Actions**, then **bugcheck**, then **Run workflow**. After that, it also runs once a week. In a public project, GitHub switches the weekly run off if nothing happens in the project for 60 days.
 
-It takes about 3 runs of your tests, plus 3 to 6 for each output.
+It takes about 3 runs of your tests, plus 3 for each output that your tests check, and up to 12 for one that they miss.
 
 ## 3. Read the result
 
@@ -65,6 +65,7 @@ Open the run. The summary has one line for each output. [Here is an example](git
 |---|---|
 | **not noticed by this command** | bugcheck broke this output, and your command passed every time. Look at this one first |
 | **partly noticed by this command** | Your command noticed some breaks, but not all |
+| **not noticed on the pin** | Your command passed while this output was wrong on its pin. Only when the design itself used the wrong value too, it failed, or the simulation did not end. Let a test read this pin. The summary also says when you can leave it |
 | noticed | Your command failed each time, as it should. Smaller mistakes can still slip through |
 | noticed, but only if a test that does not end counts for you | Your command missed nothing, but at least once the tests did not end, and bugcheck stopped them after about three times their normal simulated time |
 | can't tell | There is no reliable answer. The reason is next to it |

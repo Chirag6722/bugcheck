@@ -41,7 +41,8 @@ CHECK_TOP = 'if (top !== i[3]) $fatal(1, "top is wrong");'
 # What the report should say about one output: the result, then what the tests did with each break.
 CHECKED = ["CHECKED", "failed", "failed", "failed"]
 NOT_CHECKED = ["NOT CHECKED", "passed", "passed", "passed"]
-ONLY_INSIDE = ["CAN'T TELL", *["can't tell"] * 3, "noticed only when the design itself also saw the wrong value"]
+TOO = "the tests pass if only the pin is wrong. If the design uses the wrong value too, "
+ONLY_INSIDE = ["PIN NOT CHECKED", *["pin missed"] * 3, f"{TOO}a test fails"]
 
 
 @pytest.fixture(autouse=True)
@@ -121,7 +122,7 @@ def test_finds_the_outputs_that_weak_tests_ignore(capsys):
     code, rows, text = bugcheck(capsys, FIFO, "pytest -p no:cacheprovider tb/weak", "rtl/fifo.v")
     assert rows == {"dout": CHECKED, "full": ONLY_INSIDE, "empty": ONLY_INSIDE, "nearly_full": NOT_CHECKED,
                     "count": CHECKED} and code == 1
-    assert "\nNOT CHECKED: 1 of 5 (nearly_full)" in text and "\nCAN'T TELL: 2 of 5 (full, empty)" in text
+    assert "\nNOT CHECKED: 1 of 5 (nearly_full)" in text and "\nPIN NOT CHECKED: 2 of 5 (full, empty)" in text
 
 
 # Small projects with a plain Verilog test, for everything that could give a wrong answer.
@@ -223,7 +224,7 @@ def test_partly_checked_only_by_getting_stuck(tmp_path, capsys):
     code, rows, text = bugcheck(capsys, make_project(tmp_path, "if (i == 1) wait (top);"))
     assert rows["top"] == ["PARTLY CHECKED", "passed", "did not end", "passed", ONLY_NO_END] and code == 1
     # The test never looks at q. But the design uses q to make top, so with q stuck at 0 inside, it gets stuck, too.
-    assert rows["q"] == ["CAN'T TELL", "passed", "can't tell", "passed", ONLY_INSIDE[-1]]
+    assert rows["q"] == ["PIN NOT CHECKED", "passed", "pin missed", "passed", f"with at least one break, {TOO}the simulation does not end"]
     assert "CHECKED?" not in text
 
 
@@ -297,7 +298,7 @@ def test_stuck_test_is_stopped_by_simulated_time(tmp_path, capsys):
     began = time.monotonic()
     code, rows, _ = bugcheck(capsys, make_project(tmp_path, "if (i == 1 && top !== 0) forever @(negedge clk);"))
     assert rows["top"] == ["PARTLY CHECKED", "did not end", "passed", "did not end", ONLY_NO_END] and time.monotonic() - began < 10
-    assert rows["q"][0] == "CAN'T TELL" and code == 1  # the design uses q to make top
+    assert rows["q"][0] == "PIN NOT CHECKED" and code == 1  # the design uses q to make top, and no test looks at q itself
 
 
 def test_a_bench_without_finish(tmp_path, capsys):

@@ -375,6 +375,88 @@ def test_without_the_list_of_mounts_nothing_is_removed(tmp_path, monkeypatch):
         assert not runner.remove(tmp_path / "work") and runner.remove(tmp_path / "gone")  # this one was never there
 
 
+class Clock:
+    """It goes on only while bugcheck waits. So these tests give the same answer on a fast and on a slow computer."""
+
+    def __init__(self):
+        self.now, self.waits = 0.0, []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.waits.append(seconds)
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """The clock of the clean-up at the end. The program before this repair had none there."""
+    clock = Clock()
+    monkeypatch.setattr(cli, "time", clock, raising=False)
+    return clock
+
+
+@pytest.fixture
+def late_files(tmp_path, monkeypatch):
+    """Plays a program of the tests that is just ending: while bugcheck removes the file 0, it writes the file 1, and so on up to the last one."""
+    deep, unlink = tmp_path / "work" / "deep", os.unlink
+    deep.mkdir(parents=True)
+    (deep / "0").touch()
+
+    def write_until(last):
+        def remove_and_write(path, *args, **options):
+            unlink(path, *args, **options)
+            if (number := int(os.path.basename(path))) < last:
+                (deep / str(number + 1)).touch()
+        monkeypatch.setattr(os, "unlink", remove_and_write)
+        return deep
+    return write_until
+
+
+@pytest.mark.parametrize("last", [1, 3])
+def test_a_file_that_comes_during_the_clean_up(tmp_path, clock, late_files, capsys, last):
+    late_files(last)
+    cli.clean_up(tmp_path / "work")
+    assert not (tmp_path / "work").exists() and len(clock.waits) == last and capsys.readouterr().err == ""
+
+
+def test_a_folder_that_never_goes_away(tmp_path, clock, late_files, capsys):
+    late_files(1_000_000)
+    cli.clean_up(tmp_path / "work")
+    assert (tmp_path / "work").exists() and capsys.readouterr().err.count("could not remove all of its folder") == 1
+    assert 0.4 < sum(clock.waits) <= 0.5
+
+
+def test_a_mount_that_comes_during_the_wait(tmp_path, clock, late_files, monkeypatch, capsys):
+    """The second try must look for a mount too, or it removes the files behind it. Here the file 1 plays such a file."""
+    deep = late_files(1_000_000)
+    for module in cli, runner:
+        monkeypatch.setattr(module, "may_have_mount", lambda folder: clock.waits != [])
+    cli.clean_up(tmp_path / "work")
+    assert [path.name for path in deep.iterdir()] == ["1"] and len(clock.waits) == 1
+    assert "left a mount" in capsys.readouterr().err
+
+
+def test_the_clean_up_waits_only_if_something_is_left(tmp_path, clock, monkeypatch, capsys):
+    for name in "one", "two":
+        (tmp_path / name / "deep").mkdir(parents=True)
+        (tmp_path / name / "deep" / "file").touch()
+    cli.clean_up(tmp_path / "one")
+    cli.clean_up(tmp_path / "gone")
+    assert not (tmp_path / "one").exists() and clock.waits == [] and capsys.readouterr().err == ""
+    monkeypatch.setattr(runner, "MOUNTS", str(tmp_path / "no such file"))
+    cli.clean_up(tmp_path / "two")
+    assert (tmp_path / "two" / "deep" / "file").exists() and clock.waits == [] and "left a mount" in capsys.readouterr().err
+
+
+def test_after_a_single_run_nothing_waits(tmp_path, clock, late_files, monkeypatch):
+    """There the time of --minutes goes on. If each run took longer, a check could end without an answer."""
+    late_files(1_000_000)
+    monkeypatch.setattr(runner, "time", clock)
+    assert not runner.remove(tmp_path / "work") and clock.waits == []
+
+
 def test_only_one_function_removes_folders():
     source = Path(cli.__file__).parent
     found = [path.name for path in source.rglob("*.py") for line in path.read_text().splitlines()

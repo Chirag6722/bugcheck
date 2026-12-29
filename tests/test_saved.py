@@ -37,7 +37,7 @@ class MadeUp(Runner):
     problem = None  # raised while the outputs are broken
     good_at_the_end = True
 
-    def run(self, name, text=None, seconds=None, error_everywhere=False, recorded=False):
+    def run(self, name, text=None, seconds=None, error_everywhere=False, recorded=False, seed=None):
         outputs = list(DID)
         if name in ("good", "harmless", "good-alone"):
             notes = {"started"} | {f"has-{bit}-{number}" for number in range(len(outputs)) for bit in (0, 1)}
@@ -94,7 +94,7 @@ def test_file_has_exactly_what_bugcheck_decided(project, tmp_path, capsys):
     assert [(output["name"], output["result"], [output["breaks"][how] for how in verilog.BREAKS], output.get("reason", ""))
             for output in design["outputs"]] == WANTED
     assert "label" not in data  # only a person writes one
-    assert data["run"]["rules"] == 3
+    assert data["run"]["rules"] == 4
     assert data["project"]["name"] == "small" and data["run"]["seed"] == 7 and "simulator" not in data["run"]
     assert re.fullmatch(r"\d{4}-\d\d-\d\d", data["run"]["date"])
     assert f"Saved the results in {target}" in capsys.readouterr().err
@@ -112,7 +112,7 @@ def test_saved_file_and_screen_and_page_say_the_same(project, tmp_path, capsys):
         row = re.search(rf"<tr><th scope=\"row\"><code>{name}</code>(.*?)</tr>", html, re.S)[1]
         assert f"</i> {result}</span>" in row and re.findall(r"<td.*?>(.*?)</td>", row) == [report_page.DID[each][0] for each in did[:3]]
         assert all(remark in html for remark in did[3:])
-    assert "<h1>3 of 6 outputs can be wrong, and the tests still pass.</h1>" in html and "<dt>Simulator</dt><dd>not recorded</dd>" in html
+    assert "<h1>3 of 6 outputs can be wrong, and the tests still pass.</h1>" in html and "<dt>Simulator</dt>" not in html
 
 
 def test_screen_and_exit_code_stay_the_same(project, tmp_path, capsys):
@@ -126,13 +126,13 @@ def test_screen_and_exit_code_stay_the_same(project, tmp_path, capsys):
 
 def test_breaks_and_results_have_the_same_names_everywhere():
     assert tuple(verilog.BREAKS) == report_page.BREAKS
-    assert {cli.PASSED, cli.FAILED, cli.NO_END, cli.STUCK, cli.NO_CHANGE, cli.UNCLEAR, "-"} == set(report_page.DID)
-    judged = {cli.judge(did) for did in ([cli.PASSED], [cli.FAILED], [cli.PASSED, cli.NO_END], [cli.NO_END], [cli.UNCLEAR])}
+    assert {cli.PASSED, cli.FAILED, cli.NO_END, cli.STUCK, cli.NO_CHANGE, cli.UNCLEAR, cli.PIN, "-"} == set(report_page.DID)
+    judged = {cli.judge(did) for did in ([cli.PASSED], [cli.FAILED], [cli.PASSED, cli.NO_END], [cli.NO_END], [cli.PIN], [cli.UNCLEAR])}
     assert judged == set(report_page.RESULTS)
 
 
 @pytest.mark.parametrize("change, code, ending, reason", [
-    ({"good": False}, 2, "no answer", "the tests fail on a copy of the unchanged design. Fix that first."),
+    ({"good": False}, 2, "no answer", "the tests fail on a copy of the unchanged design. A test, the command or the design itself can be wrong. First find out which one."),
     ({"uses_file": False}, 1, "not used", "bugcheck put a deliberate error in rtl/d.v, and this test command still passed."),
     ({"problem": CopyError("a made-up problem")}, 2, "no answer", "a made-up problem"),
     ({"good_at_the_end": False}, 2, "no answer", "at the end, the tests failed on the good design too."),

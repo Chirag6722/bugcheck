@@ -9,6 +9,7 @@ Every table shows what happened in each run:
 | Run | Meaning |
 |---|---|
 | `passed` | The output was wrong, and the tests still passed, two times. bugcheck looks inside the simulation to be sure that it was wrong. |
+| `pin missed` | The design uses this output itself. The tests passed while only the pin was wrong, three times. With the wrong value inside the design too, a test failed, or the simulation did not end. |
 | `failed` | A test failed. |
 | `did not end` | After about 2.7 to 3 times its normal simulated time, something was still moving in the simulation, and bugcheck stopped it. Usually the tests waited for something that never came. No test failed, so this is a doubt: see `CHECKED?` below. |
 | `no change` | The output has that value all the time anyway, so this break changes nothing. It does not count. |
@@ -16,13 +17,19 @@ Every table shows what happened in each run:
 
 **`CHECKED?` means: CHECKED, but only if a test that does not end counts for you.** An output gets this result if the tests missed no break, and at least one break `did not end`. It has its own number and is never counted as `CHECKED`. bugcheck cannot know what your tests do later: they could still give up without an error.
 
-**A missed break runs once more, alone, after all other runs.** It counts only if the tests miss it again. If the second answer is different, the break is `can't tell`: maybe two copies disturbed each other, or the test is random. A noticed break does not run again. These extra runs cost time: in the worst case a check takes about three times as long.
+**`PIN NOT CHECKED` means: in none of these runs did the tests notice that this pin was wrong.** An output gets this result if at least one break is `pin missed`, and each other break is `pin missed`, `passed` or `no change`. If another break was noticed at the pin, a test does look at it, and the answer is `CAN'T TELL` or `PARTLY CHECKED`. If another break is `can't tell`, the answer is `CAN'T TELL` too.
 
-**These rules are from 26 December 2026.** Older results keep their numbers. A saved file and its page say which rules they used. On the same day, the limit went from two to three times the normal time, and `got stuck` became `did not end`. Old files keep the old word and its meaning.
+**A missed break runs once more, alone, after all other runs.** It counts only if the tests miss it again. If the second answer is different, the break is `can't tell`: maybe two copies disturbed each other, or the test is random. A noticed break does not run again.
+
+**A break that is missed only at the pin runs a third time, with another random seed.** The reason: a test can look at a pin only with some random seeds. Each of the three breaks has its own one, far away from yours, and you see it on the screen while bugcheck runs. Only if the tests pass there too, the break is `pin missed`. If not, it is `can't tell`, and the reason names the seed. Maybe the tests look at the pin with this seed, or they fail with it also without the break. To find out, run bugcheck again with this `--seed`. This third run finds many of these tests, but not all. For example, it can miss a test in which a later random number or the last digit of the seed decides. And another seed does not help if a test uses real chance without a seed, for example from the time of day. So if your tests use chance, `PIN NOT CHECKED` can be wrong. What to do then stands under [Limits](#limits).
+
+These extra runs cost time: in the worst case a check takes about three times as long.
+
+**These rules are from 29 December 2026.** `pin missed` and `PIN NOT CHECKED` are new in them. Until then such an output was `CAN'T TELL`. The other rules are from 26 December. Older results keep their numbers. A saved file and its page say which rules they used. On 26 December, the limit went from two to three times the normal time, and `got stuck` became `did not end`. Old files keep the old word and its meaning.
 
 ## The exit code
 
-The exit code is 0 if every break is noticed, 1 if the tests miss a break or still pass with a deliberate error in the file, and 2 if there is no reliable answer. It is 2 for `CHECKED?` too, because 0 must be true without an "if". It is also 2 if the answers are on the screen but could not be saved with `--json`.
+The exit code is 0 if every break is noticed, 1 if the tests miss a break or still pass with a deliberate error in the file, and 2 if there is no reliable answer. It is 2 for `CHECKED?` and `PIN NOT CHECKED` too, because 0 must be true without an "if". It is also 2 if the answers are on the screen but could not be saved with `--json`.
 
 It is 3 if bugcheck itself failed. That says nothing about your tests. `bugcheck-report` gives 3 then too.
 
@@ -69,7 +76,7 @@ To ask only this question, add `--used-only`. That also works for a file without
 A design can check itself, with assertions or with a part that only watches. These checks count, too:
 
 - **A check that only watches sees the wrong value**, just like the outside world. bugcheck knows three kinds: assertions, blocks that can only print or stop the simulation, and parts that have only inputs.
-- **If the design itself reads the output**, a missed break is tried once more, now with the wrong value inside the design too. If the tests notice that, the answer is `CAN'T TELL`: they would notice a bug in the logic of this output, but not a bug on its way out.
+- **If the design itself reads the output**, a missed break is tried once more, now with the wrong value inside the design too. If the tests fail or do not end only then, this break is `pin missed`: no test notices a bug on the way out of the design.
 - **If it is not clear what the design does with the output**, a missed break also gives `CAN'T TELL`.
 
 ## Limits
@@ -83,7 +90,8 @@ A design can check itself, with assertions or with a part that only watches. The
   - If the broken module sees nothing move. For example, an adder has no clock. If the test bench has one and waits for ever, no port of the adder changes any more. bugcheck also does not see a clock that comes in through an interface, a type with its own name, a macro or an `` `ifdef ``. If nothing else moves, this break counts as `can't tell`.
 - **Your test command must end with an error, and must not hide it.** If it hides the messages and the exit code of the simulator, bugcheck can miss that it could not write down what it saw. That needs about 1,000 open files or a full disk at the same time, so it is very rare. Then `CHECKED` and `NOT CHECKED` can both be wrong.
 - If a test waits for something that never comes, and nothing else is left to do, the simulation ends quietly. Then your test command decides, as without bugcheck. Often it ends without an error, and that is a missed break. bugcheck adds a remark: "the tests ended without an error, but not in their normal way". bugcheck's own time limit would keep such a simulation running for longer, and a test can notice that. So a run that went past three times its normal time and then ended by itself does not count, and bugcheck runs the same break again without its limit. One case stays wrong: your command runs several simulations, and a later one runs for as long as an earlier one did. If the earlier one ends late because of bugcheck, the later one can look stuck, and a missed break looks noticed.
-- **If your test bench counts every change of an output that has a start value, for example with `always @(led)`, bugcheck can say `failed` for "flipped" although your tests would not notice it.** Then `CHECKED` can be too good, and a gap in the tests stays hidden. The reason: the flipped copy makes one more change at time 0. A bench that compares the value after a clock edge does not have this problem, and `posedge` and `negedge` do not see this change.
+- **If your test bench counts every change of an output that has a start value, for example with `always @(led)`, bugcheck can say `failed` for "flipped" although your tests would not notice it.** Then `CHECKED` can be too good, and a gap in the tests stays hidden. The reason: the flipped copy makes one more change at time 0. A bench that compares the value after a clock edge does not have this problem, and `posedge` and `negedge` do not see this change. The same can happen if your design itself counts every change of this output. Then `PIN NOT CHECKED` can stand where `NOT CHECKED` would be right.
+- **For a bus, bugcheck looks at all bits together.** If only some bits never move in your tests, it does not say so.
 - **For such a bench, "stuck at 0" and "stuck at 1" can depend on where the mistake is.** If the start value stands in a register behind the output (`reg q_r = 1; assign q = q_r;`), bugcheck breaks the line with `assign`, and that makes one change at time 0. So the answer can be `passed`, although the same bench would notice a mistake in the register `q_r`.
 - **If some bits of an output have no value (X or Z) while others have one, a missed "flipped" is `can't tell`.** This can happen before a reset. bugcheck cannot be sure there: in Icarus Verilog, one way to flip makes all bits unknown, and the other comes a tiny step too late. The breaks "stuck at 0" and "stuck at 1" are not touched by this.
 - **`no change` can be wrong in two rare cases,** if your tests wait for exactly that moment. Then your tests would notice the break, but the table does not count it:
@@ -102,6 +110,8 @@ A design can check itself, with assertions or with a part that only watches. The
 - **You can edit your project during a run, if your tests use only paths inside the project.** bugcheck copies it once at the start, and all runs use this copy. So the answer is about your project as it was at the start. If a file changes while bugcheck makes this copy, it copies again, at most 3 times. Then it stops without an answer. It also waits while git changes the files. If your tests need a file that was left out, bugcheck makes a new copy with everything, and the answer is about that moment.
 - **But do not edit it if your tests load files by the full path of the real project,** for example with `PYTHONPATH` or after `pip install -e`. Then they use the files as they are now, and not our copy. If a break was noticed, bugcheck runs the good design once more at the end. If that fails, it gives no answer. But it does not notice if you take a check out, or if you break a file and repair it before the end.
 - **Your tests must always give the same result.** If they sometimes fail by chance, bugcheck can take that for a noticed break, or it gives no answer because the last good run failed.
+- **bugcheck gives your tests one random seed:** 1, or your `--seed`. They get it in `RANDOM_SEED` and `COCOTB_RANDOM_SEED`, and cocotb uses it by itself. Only the third run of a break that is missed at the pin gets another one. A test that looks at an output only with some seeds can miss every break with this one. Then the answer can be `NOT CHECKED` or `PIN NOT CHECKED`, although the test looks at this output with another seed. If your tests use random values, run bugcheck more than once, each time with another `--seed`, and look at the test before you believe the answer.
+- **Real chance without a seed is worse,** for example from the time of day: bugcheck cannot set it, and another `--seed` does not help. If a test looks at an output only in some runs, it can miss a break each time that bugcheck runs it. Then the answer can be `NOT CHECKED` or `PIN NOT CHECKED`, although the test looks at this output in other runs. The more rarely a test looks at a pin, the more often this answer is wrong. Here too: run bugcheck more than once, and look at the test before you believe the answer. If the answers are different, a test probably looks at this output sometimes. If they are the same, that is still no proof.
 - If git ignores a design file and your tests do not need it, bugcheck does not read it. If a part in that file reads the output, the answer can be `CAN'T TELL` in place of `NOT CHECKED`.
 - bugcheck does not copy what is outside your project. If a library or a program there changes during a run, for example by an update, the answer can be wrong. The last good run notices that only if the tests then fail.
 - This copy needs room: with two jobs, about three times the size of your project, and with `--jobs 1` about two times.
@@ -130,7 +140,7 @@ A design can check itself, with assertions or with a part that only watches. The
 - One run checks one design file. `bugcheck-report` can put several files on one page, but only if they have the same project, the same project version, the same bugcheck version and the same seed. Both versions must be exact git commits, without changes that are not committed.
 - That needs the install from the README (`-e`). Installed in another way, bugcheck does not know its own commit, so each page can show only one file.
 - If the answer is `NOT USED BY THIS TEST`, the file says that, and there is no page.
-- bugcheck does not know which simulator your tests use, so the page says "not recorded".
+- bugcheck does not know which simulator your tests use, so the page does not name it.
 
 The [report_page.py](../src/bugcheck/report_page.py) file describes the format.
 
@@ -160,7 +170,7 @@ Put this file next to your result file. For the example of the README, that is t
 ```
 
 - bugcheck never changes this file. So after a new run, give it again, and your words are still there.
-- You can leave out `most serious`, `signals`, `notes`, and each text about a signal. A signal without a description says so on the page. Only `only while` must be there with `most serious` and with `how to fix it`.
+- You can leave out `most serious`, `signals`, `notes`, and each text about a signal. If only some signals have a description, the others say so on the page. Only `only while` must be there with `most serious` and with `how to fix it`.
 - `only while` is the result that the output had when you wrote the text. With any other result, or if bugcheck now finds no missed break of this output, the text is not on the page, and `bugcheck-report` tells you to read it again. So an old text cannot say something that is no longer true. A text for `PARTLY CHECKED` or `CAN'T TELL` can still get old if the breaks change but the result does not, so read it again after a new run.
 - `what it does` and `notes` always stay. Write there only what does not depend on the results. The page shows your notes under their own title.
 - The texts need module names that are different. If two files on one page have a module with the same name, make one page for each.

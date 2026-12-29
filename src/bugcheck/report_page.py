@@ -17,7 +17,7 @@ but CAN'T TELL always needs a reason. bugcheck leaves out the simulator, because
       "format": "bugcheck result 1",
       "label": "First try",
       "project": {"name": "my-chip", "version": "0123abc"},
-      "run": {"date": "2026-12-25", "bugcheck": "4567def", "rules": 3, "simulator": "Icarus Verilog 12", "seed": 1,
+      "run": {"date": "2026-12-25", "bugcheck": "4567def", "rules": 4, "simulator": "Icarus Verilog 12", "seed": 1,
               "source": "where these results were saved"},
       "notes": ["Anything a reader must know"],
       "designs": [
@@ -77,33 +77,51 @@ ENDINGS = ("not used", "no answer", "wrong setup", "stopped", "failed")
 
 # How bugcheck decided what the tests did with a break. This changed on 26 December 2026.
 RULES = {
-    1: "The first rules. Each break ran once. A test also counted as stuck if only the real time ran out, or if nothing was "
+    1: "Each break ran once. A test also counted as stuck if only the real time ran out, or if nothing was "
        "left to do in the simulation and only bugcheck kept it going.",
-    2: "The second rules. A missed break ran once more, alone, and it counts only if the tests missed it again. A test counts as "
+    2: "A missed break ran once more, alone, and it counts only if the tests missed it again. A test counts as "
        "stuck only if something was still moving in the simulation after about twice its normal time.",
-    3: "The third rules. A missed break ran once more, alone, and it counts only if the tests missed it again. A test did not end if "
+    3: "A missed break ran once more, alone, and it counts only if the tests missed it again. A test did not end if "
        "something was still moving in the simulation after about three times its normal time. An output with such a break is never "
        "simply CHECKED.",
+    4: "A missed break ran once more, alone, and it counts only if the tests missed it again. A test did not end if something was "
+       "still moving in the simulation after about three times its normal time. An output with such a break is never simply CHECKED. "
+       "And if the tests missed a break only at the pin of an output, and not with the wrong value inside the design too, this has its "
+       "own word. The pin alone then ran two more times, and in the last run bugcheck gave the tests another random seed. The word "
+       "counts only if the tests missed the break each time.",
 }
 NEWEST_RULES = max(RULES)
 
 OLD_WORDS, NEW_WORDS = {"got stuck"}, {"did not end", "CHECKED?"}  # before the third rules, and since then
+PIN_WORD, PIN_WORDS = "PIN NOT CHECKED", {"pin missed", "PIN NOT CHECKED"}  # new in the fourth rules
+PIN_MEANS = ("The tests still passed while this output was wrong on its pin, where tests and other modules see it. Only when the design itself "
+             "used the wrong value too, a test failed or the simulation did not end.")
+THIRD_RUN = "missed two times, but in a third run with random seed"  # and then the seed. The start of a reason, see cli.py
+FAILS_INSIDE = "If the design uses the wrong value too, a test fails"  # a part of the reason. It shows that the test command can fail
+PIN_FIX = "Let a test read this pin and compare it with the right value."
+PIN_NEXT = f"{PIN_FIX} If the design checks this signal itself, or if nobody uses this pin, you can leave it."  # only from pin_advice()
+UNCLEAR_NEXT = "First look at the reason. Then let a test compare this output with the right value, in every step, and run bugcheck again."
+RIGHT_VALUE = ("If you add a check, take the right value from the description of the design, and not from the design file. If you copy it from "
+               "there, the test also accepts the mistakes of the design.")
+NOT_BROKEN = "bugcheck could not break this output. So look yourself if a test compares it with the right value."
 IF_IT_COUNTS = "CHECKED, but only if a test that does not end counts for you."
 ONLY_NO_END = "apart from the miss, there is only a test that did not end"
 
-# The five results, in the order in which the page lists them, with a colour and a sign.
+# The six results, in the order in which the page lists them, with a colour and a sign.
 RESULTS = {
-    "NOT CHECKED": ("bad", "✕", "The output was wrong in every way we tried, and the tests never noticed."),
+    "NOT CHECKED": ("bad", "✕", "The tests noticed none of the mistakes that changed this output."),
     "PARTLY CHECKED": ("part", "~", "The tests noticed some of the mistakes and missed others."),
+    PIN_WORD: ("part", "•", PIN_MEANS),
     "CAN'T TELL": ("unclear", "?", "There is no reliable answer. The reason is next to it."),
     "CHECKED?": ("part", "…", IF_IT_COUNTS),
-    "CHECKED": ("good", "✓", "The tests noticed every mistake we tried. A smaller mistake can still slip through."),
+    "CHECKED": ("good", "✓", "The tests noticed every mistake that changed this output. A smaller mistake can still slip through."),
 }
-ADVICE_FOR = ("NOT CHECKED", "PARTLY CHECKED", "CAN'T TELL")  # a text about a problem can be written for these
+ADVICE_FOR = ("NOT CHECKED", "PARTLY CHECKED", PIN_WORD, "CAN'T TELL")  # a text about a problem can be written for these
 BREAKS = ("flipped", "stuck at 0", "stuck at 1")
 # What the tests did with one break: the word in the file, the words on the page, and what they mean.
 DID = {
     "passed": ("not noticed", "The output was wrong, and the tests still passed. This is a gap."),
+    "pin missed": ("not noticed on the pin", "The tests still passed while only the pin was wrong."),
     "failed": ("noticed (a test failed)", "A test failed, as it should."),
     "got stuck": ("noticed (test got stuck)", "The tests waited for something that never came. No test compared a value."),
     "did not end": ("did not end", "Something was still moving in the simulation after about three times its normal time, so bugcheck "
@@ -244,14 +262,14 @@ def fit(texts, data):
         now = find(module, output, what)
         if about["only while"] != now["result"]:
             why = f'it was written for {about["only while"]}, but {output} of {module} is now {now["result"]}'
-        elif not is_problem(now):
-            why = f"bugcheck found no missed break of {output} of {module}"
+        elif not is_problem(now) and (now["result"] != PIN_WORD or about is serious):
+            why = f"bugcheck found no missed break of {output} of {module}" + ", only its pin was missed" * (now["result"] == PIN_WORD)
         else:
             return False
         remarks.append(f"{what} is not on this page: {why}. Read it again, and change it if needed")
         return True
 
-    signals = {}
+    signals, serious = {}, texts.get("most serious")
     for module, outputs in texts.get("signals", {}).items():
         if module not in results:
             remarks.append(f"the texts about {module} are not on this page, because {module} is not")
@@ -261,7 +279,6 @@ def fit(texts, data):
             if "how to fix it" in about and is_old(about, module, output, '"how to fix it"'):
                 about = {name: value for name, value in about.items() if name != "how to fix it"}
             signals[module, output] = about
-    serious = texts.get("most serious")
     if serious and serious["module"] not in results:
         remarks.append(f"the most serious sentence is not on this page, because {serious['module']} is not")
         serious = None
@@ -328,7 +345,8 @@ def check(data):
         check_outputs(filled_list(design, "outputs", where), design["module"])
         rules = data["run"].get("rules", 1)
         for output in design["outputs"]:
-            for word in {output["result"], *output["breaks"].values()} & (OLD_WORDS if rules >= 3 else NEW_WORDS):
+            wrong = (OLD_WORDS if rules >= 3 else NEW_WORDS) | (PIN_WORDS if rules < 4 else set())
+            for word in {output["result"], *output["breaks"].values()} & wrong:
                 raise BadFile(f'{design["module"]}, "{output["name"]}": "{word}" does not belong to the rules {rules}')
 
 
@@ -369,6 +387,56 @@ def explain(did, outputs):
     return words
 
 
+def pin_advice(*outputs):
+    """What to do about PIN NOT CHECKED, once for all of these outputs. Each is given by what the tests did with its breaks.
+
+    If one of them also has a break that was missed completely, that is a gap, and nobody should read "you can leave it".
+    """
+    return PIN_FIX if any("passed" in did for did in outputs) else PIN_NEXT
+
+
+def shows_a_failure(reason):
+    """A reason can show that the test command reports a failure, also if no break of the table says "failed"."""
+    return FAILS_INSIDE in reason or bool(re.search(f"{THIRD_RUN} -?\\d+: failed", reason))
+
+
+def seed_advice(*reasons):
+    """What to do if the tests missed a break only at the pin, but not with another random seed. Empty if there is no such reason."""
+    seeds = sorted({int(seed) for reason in reasons for seed in re.findall(f"{THIRD_RUN} (-?\\d+): ", reason)})
+    if not seeds:
+        return ""
+    return (f"Maybe your tests look at this pin only with some random seeds, or they fail with {'these seeds' if len(seeds) > 1 else 'this seed'} "
+            f"also without the break. To find out, run bugcheck again {' and '.join(f'with --seed {seed}' for seed in seeds)}.")
+
+
+def had_a_third_run(outputs):
+    """If bugcheck gave the tests another random seed, because they missed a break of these outputs only at the pin."""
+    return any("pin missed" in output["breaks"].values() or THIRD_RUN in output.get("reason", "") for output in outputs)
+
+
+def never_moved(outputs, shown=str, most=None):
+    """What CHECKED does not say: a break that changes nothing in these tests does not count. So a signal that never moves needs a look.
+
+    An output with a missed break has something more important to repair first, and the page says it there.
+    """
+    lines = []
+    for value, how in (1, "stuck at 0"), (0, "stuck at 1"):
+        names = [shown(output["name"]) for output in outputs
+                 if output["result"] in ("CHECKED", "CHECKED?") and output["breaks"][how] == "no change"]
+        if names:
+            these, it = ("these outputs", "they") if len(names) > 1 else ("this output", "it")
+            more = len(names[most:]) if most else 0
+            lines.append(f"Never {value} in these tests (for a bus: not one of its bits): {', '.join(names[:most])}{f', and {more} more' * bool(more)}. "
+                         f"The tests pass all the same, so they do not check that {these} can ever be {value}. If {it} can be {value}, let a "
+                         "test make it happen.")
+    return lines
+
+
+def needs_a_check(outputs):
+    """Then the page tells somebody to add one, and must say once where the right value comes from."""
+    return any(output["result"] not in ("CHECKED", "CHECKED?") for output in outputs)
+
+
 def is_problem(output):
     """A break that nobody noticed is always a problem, also if the result is CAN'T TELL because of another break."""
     return output["result"] in ("NOT CHECKED", "PARTLY CHECKED") or bool(those(output, "passed"))
@@ -398,16 +466,17 @@ def plain_sentence(data):
     for count, sentence in (
         (missed, "{} of {} outputs can be wrong, and the tests still pass."),
         (sum(map(is_problem, outputs)), "{} of {} outputs can be wrong in some ways, and the tests still pass."),
+        (results.count(PIN_WORD), "{} of {} outputs can be wrong on the pin, and the tests still pass."),
         (unclear, "bugcheck found no gap, but it cannot tell for {} of {} outputs."),
         (any("hidden" in design for design in data["designs"]),
          "bugcheck found no gap, but there can be outputs that it cannot see."),
-        (stuck, "The tests noticed every mistake that bugcheck tried, but {} of {} outputs only because the tests got stuck."),
+        (stuck, "The tests noticed every mistake that changed an output, but {} of {} outputs only because the tests got stuck."),
         (sum(output["result"] == "CHECKED?" for output in outputs),
-         "The tests noticed every mistake that bugcheck tried, but for {} of {} outputs only if a test that does not end counts for you."),
+         "The tests noticed every mistake that changed an output, but for {} of {} outputs only if a test that does not end counts for you."),
     ):
         if count:
             return sentence.format(count, len(outputs))
-    return "The tests noticed every mistake that bugcheck tried."
+    return "The tests noticed every mistake that changed an output."
 
 
 def first_screen(data, texts):
@@ -421,20 +490,22 @@ def first_screen(data, texts):
     which = f"The results of all {len(outputs)} outputs:"
     if any("hidden" in design for design in data["designs"]):
         which = f"The results of the {len(outputs)} outputs that bugcheck can see:"
+    quiet = [f'In <code>{escape(design["module"])}</code>{escape(which_file(design, data))}: n{line[1:]}' if len(data["designs"]) > 1 else line
+             for design in data["designs"] for line in never_moved(design["outputs"], lambda name: f"<code>{escape(name)}</code>")]
     return (f'<h1>{sentence}</h1>\n{about}\n<p class="total">{which}</p>\n'
-            f'<ul class="counts">{counts}</ul>')
+            f'<ul class="counts">{counts}</ul>' + "".join(f"\n<p>{line}</p>" for line in quiet))
 
 
 def command_warning(data):
     """If no result says that a test failed, maybe the test command hides that. Then all missed breaks could be false alarms.
 
-    It must not say that no test failed: a test can fail in a second run, with the wrong value also inside the design. The
-    result is then "can't tell", and the failure is not in the file.
+    It must not say that no test failed: a test can fail in a second run, with the wrong value also inside the design. Since the
+    rules number 4 the reason says so, and then there is no warning. In older files the result is "can't tell", and nothing says it.
     """
     silent = [f'<code>{escape(design["module"])}</code>{escape(which_file(design, data))} with <code>{escape(design["test"])}</code>'
               for design in data["designs"]
-              if any(those(output, "passed") for output in design["outputs"])
-              and not any(those(output, "failed") for output in design["outputs"])]
+              if any(those(output, "passed") or those(output, "pin missed") for output in design["outputs"])
+              and not any(those(output, "failed") or shows_a_failure(output.get("reason", "")) for output in design["outputs"])]
     if not silent:
         return ""
     return ('<p class="warning"><strong>First check your test command.</strong> No result below says "a test failed" for '
@@ -452,7 +523,8 @@ def hidden_warning(data):
 
 def what_it_does(module, output, texts):
     does = texts["signals"].get((module, output["name"]), {}).get("what it does")
-    return escape(does) if does else "<em>There is no description of this signal.</em>"
+    nobody = not any("what it does" in each for each in texts["signals"].values())  # then it is no news, and looks like a mistake
+    return escape(does) if does else "" if nobody else "<em>There is no description of this signal.</em>"
 
 
 def listed(names):
@@ -464,28 +536,31 @@ def how_to_fix(output):
 
     If something is not clear, it shows the reason of bugcheck, and does not guess what that means for the tests.
     """
-    missed, failed, stuck, endless, unclear = (
-        those(output, did) for did in ("passed", "failed", "got stuck", "did not end", "can't tell"))
+    missed, failed, stuck, endless, unclear, pin = (
+        those(output, did) for did in ("passed", "failed", "got stuck", "did not end", "can't tell", "pin missed"))
     reason = output.get("reason", "").strip().rstrip(".")
     lines = []
     if failed:
         lines.append(f"A test fails when this output is {listed(failed)}.")
-    elif unclear:
+    elif unclear or pin:
         lines.append("A test should fail when this output is wrong.")
     else:
-        lines.append("No test fails when this output is wrong. Add a check that compares it with the right value.")
+        lines.append("No test fails when this output is wrong. Add a check that compares it with the right value, in every step.")
     if stuck:
         lines.append(f"When it is {listed(stuck)}, the tests only get stuck.")
     if endless:
         lines.append(f"When it is {listed(endless)}, the tests do not end, and no test fails.")
-    if missed and (failed or stuck or endless or unclear):
+    if missed and (failed or stuck or endless or unclear or pin):
         lines.append(f"When it is {listed(missed)}, the tests notice nothing." + " A test should fail then, too." * bool(failed))
-    if missed and reason and reason != ONLY_NO_END and not unclear:
+    if pin:
+        lines.append(f"If only its pin is {listed(pin)}, the tests notice nothing either. {PIN_FIX}")
+    if missed and reason and reason != ONLY_NO_END and not unclear and not pin:
         lines.append(f"In at least one run, {reason}.")
     if unclear:
         lines.append(f"It is not clear if the tests notice when it is {listed(unclear)}.")
-        if reason:  # the file has only the first reason, even if several breaks are not clear
-            lines.append(f"The {'first ' * (len(unclear) > 1)}reason that bugcheck gives: {reason}.")
+        if reason:  # an older file has only the first reason. A newer one has all, each with the names of its breaks
+            which = "reasons" if reason.startswith(BREAKS) else "first reason" if len(unclear) > 1 else "reason"
+            lines.append(f"The {which} that bugcheck gives: {reason}.")
     for name, value in ("stuck at 0", 0), ("stuck at 1", 1):
         if output["breaks"][name] == "no change":
             lines.append(f"In these tests this output is always {value} (all of its bits). If it can have another value, a "
@@ -510,23 +585,32 @@ def output_lists(data, texts):
             if only_stuck(output):
                 more += (f"<p>When it is {listed(those(output, 'got stuck'))}, the tests noticed it only because they got "
                          "stuck.</p>")
+            if result == PIN_WORD:
+                added = texts["signals"].get((module, output["name"]), {}).get("how to fix it", "")
+                advice = f"{pin_advice(output['breaks'].values())} {added}".strip()
+                more += f"<p><strong>What to do next:</strong> {escape(advice)}</p>"
+            if result == "CAN'T TELL":
+                advice = NOT_BROKEN if those(output, "-") else seed_advice(output.get("reason", "")) or UNCLEAR_NEXT
+                more += f"<p><strong>What to do next:</strong> {advice}</p>"
             if result == "CHECKED?":
                 more += f"<p>{IF_IT_COUNTS} When it is {listed(those(output, 'did not end'))}, the tests did not end.</p>"
         return (f'<li><h3><code>{escape(output["name"])}</code> <span class="soft">{escape(place)}</span></h3>'
-                f'<p class="does">{what_it_does(module, output, texts)}</p>'
+                + (f'<p class="does">{does}</p>' if (does := what_it_does(module, output, texts)) else "") +
                 f'<p class="result {RESULTS[result][0]}">{sign(result)} {result}</p>{more}</li>\n')
 
     def is_first(design, output):
         return bool(serious) and (design["module"], output["name"]) == (serious["module"], serious["output"])
 
-    order = ["NOT CHECKED", "PARTLY CHECKED", "CAN'T TELL", "CHECKED?", "CHECKED"]
-    entries.sort(key=lambda each: (not is_first(*each), order.index(each[1]["result"])))
+    entries.sort(key=lambda each: (not is_first(*each), list(RESULTS).index(each[1]["result"])))
     problems = [each for each in entries if is_problem(each[1])]
     others = [each for each in entries if not is_problem(each[1])]
+    good = [each for each in others if each[1]["result"] == "CHECKED"]
+    look = [each for each in others if each not in good]
     html = ""
-    for title, group in ("What is wrong, and how to fix it", problems), ("The other outputs", others):
+    for title, group in ("What is wrong, and how to fix it", problems), ("Look at these yourself", look), ("The other outputs" if problems or look else "The outputs", good):
         if group:
-            html += f'<section>\n<h2>{title}</h2>\n<ul class="outputs">\n{"".join(entry(*each) for each in group)}</ul>\n</section>\n'
+            advice = f"<p>{RIGHT_VALUE}</p>\n" * (RIGHT_VALUE not in html and needs_a_check([output for _, output in group]))
+            html += f'<section>\n<h2>{title}</h2>\n{advice}<ul class="outputs">\n{"".join(entry(*each) for each in group)}</ul>\n</section>\n'
     return html
 
 
@@ -535,12 +619,12 @@ def table(design, texts):
     for output in design["outputs"]:
         result, reason = output["result"], output.get("reason", "").strip()
         cells = "".join(f'<td{CELL.get(output["breaks"][name], "")}>{DID[output["breaks"][name]][0]}</td>' for name in BREAKS)
+        about = "<br>".join(filter(None, (what_it_does(design["module"], output, texts), escape(reason))))
         rows += (f'<tr><th scope="row"><code>{escape(output["name"])}</code>'
                  f'<span class="result {RESULTS[result][0]}">{sign(result)} {result}</span></th>{cells}</tr>\n'
-                 f'<tr class="about"><td colspan="4">{what_it_does(design["module"], output, texts)}'
-                 + (f"<br>{escape(reason)}" if reason else "") + "</td></tr>\n")
+                 + (f'<tr class="about"><td colspan="4">{about}</td></tr>\n' if about else ""))
     no_change = any("no change" in output["breaks"].values() for output in design["outputs"])
-    doubt = any(output["result"] == "CHECKED?" for output in design["outputs"])
+    doubt, pin = (any(output["result"] == result for output in design["outputs"]) for result in ("CHECKED?", PIN_WORD))
     means = explain("no change", design["outputs"])
     return (f'<section>\n<h2>All results of <code>{escape(design["module"])}</code></h2>\n'
             f'<p class="soft"><code>{escape(design["file"])}</code>, tested with <code>{escape(design["test"])}</code></p>\n'
@@ -548,11 +632,12 @@ def table(design, texts):
             + "".join(f'<th scope="col">{name}</th>' for name in BREAKS)
             + f"</tr></thead>\n<tbody>\n{rows}</tbody>\n</table>\n"
             + (f'<p class="soft">“No change” means: {means[0].lower()}{means[1:]}</p>\n' if no_change else "")
+            + (f'<p class="soft">“{PIN_WORD}” means: {PIN_MEANS}</p>\n' if pin else "")
             + (f'<p class="soft">“CHECKED?” means: {IF_IT_COUNTS}</p>\n' if doubt else "")
             + "</section>\n")
 
 
-CELL = {"passed": ' class="bad"', "failed": ' class="good"', "got stuck": ' class="good"'}
+CELL = {"passed": ' class="bad"', "pin missed": ' class="part"', "failed": ' class="good"', "got stuck": ' class="good"'}
 
 
 NO_TEXTS = {"most serious": None, "signals": {}, "notes": []}
@@ -565,9 +650,13 @@ def page(data, texts=NO_TEXTS):
     results = {output["result"] for output in outputs}
     meaning = "".join(f"<dt>{result}</dt><dd>{RESULTS[result][2]}</dd>" for result in RESULTS if result in results)
     meaning += "".join(f"<dt>{DID[did][0]}</dt><dd>{explain(did, outputs)}</dd>" for did in DID if did in used)
-    facts = [("Project", f'{project["name"]}, version {project["version"]}'), ("Date", run["date"]),
-             ("bugcheck version", run["bugcheck"]), ("Simulator", run.get("simulator", "not recorded")), ("Random seed", str(run["seed"])),
-             ("How bugcheck decided", RULES[run.get("rules", 1)]), ("Source", run["source"])]
+    unknown = re.compile("^unknown, ")  # the file says why. It is no mistake of the reader
+    version = (f'. Version {unknown.sub("not known, ", project["version"])}. This changes nothing in the results.'
+               if unknown.match(project["version"]) else f', version {project["version"]}')
+    other = ". If the tests missed a break only at the pin, bugcheck gave them another one in a third run." * had_a_third_run(outputs)
+    facts = [("Project", project["name"] + version), ("Date", run["date"]), ("bugcheck version", unknown.sub("not known, ", run["bugcheck"])),
+             *([("Simulator", run["simulator"])] if "simulator" in run else []), ("Random seed for cocotb", str(run["seed"]) + other),
+             ("How bugcheck decided", f'{RULES[run.get("rules", 1)]} (Version {run.get("rules", 1)} of these rules.)'), ("Source", run["source"])]
     about = texts["signals"].values()
     added = [name for name, there in (
         ("the first sentence", texts["most serious"]),

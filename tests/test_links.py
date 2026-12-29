@@ -211,7 +211,7 @@ def test_the_lock_of_an_editor_does_not_stop_the_run(place, git):
     assert runner.run("last").passed
 
 
-@pytest.mark.parametrize("program, code", [(cli, 4), (record, 2)])
+@pytest.mark.parametrize("program, code", [(cli, 4), (record, 4)])
 def test_what_the_user_sees(place, monkeypatch, capsys, program, code):
     monkeypatch.setattr("tempfile.tempdir", str(place / "temp"))
     link(place, "build", "PLACE/user")

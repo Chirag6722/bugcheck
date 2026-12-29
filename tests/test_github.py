@@ -43,10 +43,11 @@ missed = name.startswith("1-") or name.startswith("2-half-stuck-at-1")
 if re.match(r"\\d-", name) and not missed and "all" not in sys.argv:
     sys.exit(1)
 """
+ONLY_INSIDE = "the tests pass if only the pin is wrong. If the design uses the wrong value too, a test fails"
 FIFO_ROWS = [
     ("dout", "CHECKED", ["failed"] * 3, ""),
-    ("full", "CAN'T TELL", ["can't tell"] * 3, "noticed only when the design itself also saw the wrong value"),
-    ("empty", "CAN'T TELL", ["can't tell"] * 3, "noticed only when the design itself also saw the wrong value"),
+    ("full", "PIN NOT CHECKED", ["pin missed"] * 3, ONLY_INSIDE),
+    ("empty", "PIN NOT CHECKED", ["pin missed"] * 3, ONLY_INSIDE),
     ("nearly_full", "NOT CHECKED", ["passed"] * 3, ""),
     ("count", "CHECKED", ["failed"] * 3, ""),
 ]
@@ -355,10 +356,12 @@ def test_an_output_that_never_has_a_value(tmp_path):
     assert "No change, because it has this value all the time in these tests: stuck at 1" in page
 
 
-def test_the_hint_is_true_if_the_command_failed_with_the_wrong_value_inside(tmp_path):
-    inside = ("full", "CAN'T TELL", ["can't tell"] * 3, "noticed only when the design itself also saw the wrong value")
-    page, _ = made_up(tmp_path, [inside, ("near", "NOT CHECKED", ["passed"] * 3, "")])
-    assert '**First check your test command.** No result below says "The command failed".' in page
+def test_no_hint_about_the_command_if_it_failed_with_the_wrong_value_inside(tmp_path):
+    """The command has then shown that it can fail."""
+    inside, near = ("full", "PIN NOT CHECKED", ["pin missed"] * 3, ONLY_INSIDE), ("near", "NOT CHECKED", ["passed"] * 3, "")
+    hint = '**First check your test command.** No result below says "The command failed".'
+    page, _ = made_up(tmp_path, [inside, near])
+    assert hint not in page and hint in made_up(tmp_path, [near])[0]
     assert "never failed" not in page and "The command failed," not in page
 
 

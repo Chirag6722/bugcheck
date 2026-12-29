@@ -8,12 +8,14 @@ import signal
 import sys
 import tempfile
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from bugcheck import saved, uses, verilog
 from bugcheck.crash import own_exit_code
-from bugcheck.report_page import IF_IT_COUNTS, ONLY_NO_END, BadFile
+from bugcheck.report_page import (FAILS_INSIDE, IF_IT_COUNTS, ONLY_NO_END, PIN_MEANS, PIN_WORD, RIGHT_VALUE, THIRD_RUN, BadFile, needs_a_check,
+                                  never_moved, pin_advice, seed_advice, shows_a_failure)
 from bugcheck.runner import (DELIBERATE_ERROR, ERROR_WORDS, LOST_NOTE, CopyError, LinkError, Runner, in_files, may_have_mount,
                              note_start, remove, watch_broken_run, watch_good_run)
 
@@ -21,8 +23,18 @@ ALL_CHECKED, SOME_UNCHECKED, NO_ANSWER, WRONG_SETUP = 0, 1, 2, 4  # 3 is in cras
 
 # What the tests did with one broken output.
 PASSED, FAILED, NO_END, NO_CHANGE, UNCLEAR = "passed", "failed", "did not end", "no change", "can't tell"
+PIN = "pin missed"  # they passed while only the pin was wrong. With the wrong value inside the design too, they did not
+ONLY_PIN = "the tests pass if only the pin is wrong. If the design uses the wrong value too, "
+INSIDE = {FAILED: ONLY_PIN + "a test fails", NO_END: ONLY_PIN + "the simulation does not end"}
+NOT_NORMAL = ("the tests ended without an error, but not in their normal way: nothing was left to do, or they took more than three times "
+              "as long")
 STUCK = "got stuck"  # the word of the older rules, after twice the normal time. Only in old results
 LIMIT = 3  # so many times the normal simulated time may pass. Decided on 26 December 2026
+
+# The third run of a miss at the pin gets the seed of the user plus 1, 2 or 3 times this. It is 1 more than a multiple of 60, so a test that
+# uses "seed % 2" to "seed % 5" gets other values. And it moves the first $random of Verilog (69069 * seed + 1, 32 bits) by about a
+# quarter of the range: seeds side by side would give nearly the same number. It is the smallest one above 100,000 with both.
+SEED_STEP = 139321
 
 SPARE_SECONDS = 30  # added to the real time limit. A break that reaches it has no answer
 
@@ -140,7 +152,8 @@ def good_runs(runner, name, edited, recorded=False):
         say("They fail. Now the good design once more, alone, to be sure...")
         alone = runner.run("good-alone")
         if not alone.passed:
-            raise NoAnswer("the tests fail on a copy of the unchanged design. Fix that first.\n" + last_lines(alone.log))
+            raise NoAnswer("the tests fail on a copy of the unchanged design. A test, the command or the design itself can be "
+                           "wrong. First find out which one.\n" + last_lines(alone.log))
         if runner.jobs > 1:
             raise NoAnswer("your tests pass on a copy of the unchanged design when they run alone, but they failed when two copies "
                            "ran at the same time, or they sometimes fail by chance. Try again with --jobs 1.\n" + last_lines(good.log))
@@ -203,7 +216,7 @@ def must_use_file(runner, text, modules, simulated, seconds, usual, only_this=Fa
                        "design file, and the time ran out. So it does not know if the tests do not use this file, or never fail")
     if everywhere.passed:
         raise NoAnswer("the tests pass even with a deliberate error in every design file. Maybe they use an old "
-                       "build or files outside this project, or the test command hides errors.")
+                       "build or files outside this project, or they simulate a design written in Python, or the test command hides errors.")
     raise NotUsed
 
 
@@ -250,6 +263,18 @@ def check_outputs(runner, text, module):
     # A good run may end up to 10% after its last clock note, so this allows about three times its time.
     limit = LIMIT * control.clock
     moved = []  # the seconds of each run that does not count, because our limit may have moved the end of its simulation
+    quiet = set()  # the outputs with a missed break after which the tests did not end in their normal way
+
+    def needs_no_run(job):
+        """The answer for a break that would change nothing in these tests, or that bugcheck cannot test. None for all others."""
+        number, _, how = job
+        has_1, has_0 = f"has-1-{number}" in control.notes, f"has-0-{number}" in control.notes
+        if {"flipped": has_1 or has_0, "stuck at 0": has_1, "stuck at 1": has_0}[how]:
+            return None
+        if f"released-{number}" in control.notes and (has_1 or has_0):
+            # It had only one value in here. But outside, a pull-up can make the other one, and then this break changes it.
+            return UNCLEAR, "the output was released (Z) at times, and bugcheck cannot test that yet"
+        return NO_CHANGE, ""
 
     def try_break(job, more=""):
         """Returns what the tests did, and a remark if that is not clear. "more" is for the names of a second run.
@@ -257,25 +282,24 @@ def check_outputs(runner, text, module):
         A second run has no limit in simulated time, so that it ends as without us.
         """
         number, output, how = job
-        has_1, has_0 = f"has-1-{number}" in control.notes, f"has-0-{number}" in control.notes
-        if not {"flipped": has_1 or has_0, "stuck at 0": has_1, "stuck at 1": has_0}[how]:
-            if f"released-{number}" in control.notes and (has_1 or has_0):
-                # It had only one value in here. But outside, a pull-up can make the other one, and then this break changes it.
-                return UNCLEAR, "the output was released (Z) at times, and bugcheck cannot test that yet"
-            return NO_CHANGE, ""
+        if answer := needs_no_run(job):
+            return answer
         did, remark = look(number, output, how, more)
+        if remark == NOT_NORMAL:
+            quiet.add(output.name)
         if did == PASSED and output.unsure:
             return UNCLEAR, "the tests passed, but it is not clear what the design itself does with this output"
         if did == PASSED and (output.read or output.copies):
             # The design reads this output, and until now it got the right value. A check may depend on that.
-            # So a miss counts only if the tests also miss it when all of the design sees the wrong value.
+            # So a miss counts only if the tests also miss it when all of the design sees the wrong value. If not, they miss only the pin.
             again, reason = look(number, output, how, more, inside=True)
+            if again in INSIDE:
+                return PIN, INSIDE[again]
             if again != PASSED:
-                reason = reason and f"with the wrong value inside the design too, {reason}"
-                return UNCLEAR, reason or "noticed only when the design itself also saw the wrong value"
+                return UNCLEAR, f"with the wrong value inside the design too, {reason}"
         return did, remark
 
-    def look(number, output, how, more, inside=False):
+    def look(number, output, how, more, inside=False, seed=None):
         """The same as try_break for one copy. Only "flipped" can need two.
 
         There are two ways to write "flipped". A miss counts only if the tests miss both: AT_ONCE first, and "~" in the second
@@ -285,25 +309,25 @@ def check_outputs(runner, text, module):
         """
         name = f"{output.name} {how}" + ", also inside the design" * inside + more
         if how != "flipped":
-            return run_copy(number, output, name, verilog.BREAKS[how], more, inside)[:2]
+            return run_copy(number, output, name, verilog.BREAKS[how], more, inside, seed)[:2]
         unknown = f"unknown-{number}" in control.notes
         shown = verilog.BREAKS[how] if more or unknown else verilog.AT_ONCE
-        did, remark, unknown_here = run_copy(number, output, name, shown, more, inside)
+        did, remark, unknown_here = run_copy(number, output, name, shown, more, inside, seed)
         if unknown_here and shown == verilog.AT_ONCE and did in (FAILED, NO_END):
             say(f"  {name}: some bits had no value (X), so this run does not count, and the same comes again, written in another "
                 "way")
-            did, remark, _ = run_copy(number, output, name + ", written in another way", verilog.BREAKS[how], more, inside)
+            did, remark, _ = run_copy(number, output, name + ", written in another way", verilog.BREAKS[how], more, inside, seed)
         if (unknown or unknown_here) and did == PASSED:
             return UNCLEAR, "the tests passed, but some bits had no value (X) at times, and then bugcheck cannot trust a miss"
         return did, remark
 
-    def run_copy(number, output, name, shown, more, inside):
+    def run_copy(number, output, name, shown, more, inside, seed):
         """Returns what the tests did, a remark if that is not clear, and if some bits of the output were unknown."""
         folder = re.sub(r"\W+", "-", f"{number} {name.replace(output.name, output.name[:40], 1)}")  # a name can be very long
 
         def run(folder, limit):
             watch = watch_broken_run(runner.folder(folder), module, output, limit)
-            return runner.run(folder, verilog.rewrite(text, module, [output], shown, watch, inside), seconds)
+            return runner.run(folder, verilog.rewrite(text, module, [output], shown, watch, inside), seconds, seed=seed)
         result = run(folder, 0 if more else limit)
         late = "late" in result.notes
         if late and not result.stuck and not result.too_slow:
@@ -326,6 +350,8 @@ def check_outputs(runner, text, module):
                                     "after that, and then the real time ran out")
         elif result.too_slow:
             did, remark = UNCLEAR, "the time ran out, and bugcheck does not know if the tests were stuck or only slow"
+            if "timescale" not in text:  # also not in the name of an included file
+                remark += TIMESCALE
         elif not result.passed:
             did = FAILED
         elif printed:
@@ -336,39 +362,56 @@ def check_outputs(runner, text, module):
         else:
             did = PASSED
             if late:
-                remark = ("the tests ended without an error, but not in their normal way: nothing was left to do, or they took "
-                          "more than three times as long")
-        say(f"  {name}: {did} ({result.seconds:.0f} s)")
+                remark = NOT_NORMAL
+        only = " with only the pin wrong" * (did == PASSED and not inside and bool(output.read or output.copies))
+        say(f"  {name}: {did}{only} ({result.seconds:.0f} s)")
         return did, remark, "unknown" in result.notes
 
     tries = [(number, output, how) for number, output in enumerate(usable) for how in verilog.BREAKS]
-    say(("They fail, so they use it." if can_fail else "The time ran out, so bugcheck does not know yet if they can fail.")
-        + f" Now about {len(tries)} copies, each with one output broken in one way...")
+    same = [needs_no_run(job) for job in tries].count((NO_CHANGE, ""))
+    nothing = f"{same} break{'s change' if same > 1 else ' changes'} nothing in these tests, so {'they need' if same > 1 else 'it needs'} no run"
+    say(("They fail, as they should: so they use this file." if can_fail else
+         "The time ran out, so bugcheck does not know yet if they can fail.")
+        + (f" All {nothing}." if same == len(tries) else f" Now about {len(tries) - same} copies, each with one output broken in one way"
+           + f". {nothing}" * bool(same) + "..."))
     with ThreadPoolExecutor(runner.jobs) as pool:
         answers = list(pool.map(try_break, tries))
     if moved:
         say(f"Runs that did not count, because our time limit may have moved their end: {len(moved)}. Together they took "
             f"{sum(moved):.0f} s.")
-    done = {did for did, _ in answers}
-    if not can_fail and PASSED in done and FAILED not in done:  # "did not end" shows nothing here: we ended those runs
+    done, ends = {did for did, _ in answers}, {remark for did, remark in answers if did == PIN}
+    # "did not end" shows nothing here: we ended those runs. But a test that failed with the wrong value inside shows it too
+    if not can_fail and FAILED not in done and INSIDE[FAILED] not in ends and (PASSED in done or ends):
         raise NoAnswer(f"the time ran out with a deliberate error in {runner.file}, and later no break got the answer "
                        f"\"{FAILED}\". So bugcheck does not know if this test command can report a failure at all. Make sure "
                        "that it ends with an error when a test fails.")
-    noticed = bool(done & {FAILED, NO_END})
+    noticed = bool(done & {FAILED, NO_END} or INSIDE[FAILED] in ends)
 
     # Two copies can disturb each other, and a test can be random. So a miss counts only if it comes again, alone.
-    missed = [place for place, (did, _) in enumerate(answers) if did == PASSED]
+    # And a test can look at a pin only with some random seeds. So a miss only at the pin must come a third time, with another seed.
+    missed = [place for place, (did, _) in enumerate(answers) if did in (PASSED, PIN)]
     if missed:
         runs = sum(2 if tries[place][1].read or tries[place][1].copies else 1 for place in missed)
-        say(f"The tests missed something. Now each miss once more, alone, to be sure: up to {runs} more runs...")
+        third = ", and a miss only at the pin a third time, with another random seed" * bool(ends)
+        say(f"The tests missed something. Now each miss once more, alone, to be sure{third}: up to {runs} more runs...")
     for place in missed:
-        again, reason = try_break(tries[place], ", once more")
-        noticed = noticed or again in (FAILED, NO_END)
+        if answers[place][0] == PIN:  # only the pin again. A test that looks at it by chance must not get this answer
+            again, reason = look(*tries[place], ", once more")
+        else:
+            again, reason = try_break(tries[place], ", once more")
+        noticed = noticed or again in (FAILED, NO_END) or reason == INSIDE[FAILED]
         if again != PASSED:
             # Not only chance can be the reason. The second run flips in another way, see look()
             other_way = " and with the flip written in another way" * (tries[place][2] == "flipped")
             answers[place] = UNCLEAR, f"missed once, but in a second run alone{other_way}: {reason or again}"
-    if noticed:
+        elif answers[place][0] == PIN:
+            seed = runner.seed + SEED_STEP * (1 + list(verilog.BREAKS).index(tries[place][2]))
+            again, reason = look(*tries[place], f", random seed {seed}", seed=seed)
+            if again != PASSED:  # maybe the tests fail with this seed also without the break. So this does not count as noticed
+                answers[place] = UNCLEAR, f"{THIRD_RUN} {seed}: {reason or again}"
+    if noticed or ends:
+        say(("The tests noticed something" if noticed else "With the wrong value inside the design, the simulation did not end")
+            + ". Now the good design once more, to be sure...")
         still_good(runner, seconds)
 
     found = {}
@@ -381,18 +424,46 @@ def check_outputs(runner, text, module):
             rows.append((output.name, "CAN'T TELL", ["-"] * len(verilog.BREAKS), output.problem))
             continue
         did = [each for each, _ in found[output.name]]
-        remarks = [remark for each, remark in sorted(found[output.name], key=lambda one: one[0] != UNCLEAR) if remark]
+        remark = reasons(found[output.name])
+        if PIN in did and UNCLEAR not in did:
+            remark = about_the_pin(found[output.name], output.name in quiet)
         if set(did) == {NO_CHANGE}:
-            remarks = ["it never has a value in these tests"]
-        if not remarks and judge(did) == "PARTLY CHECKED" and FAILED not in did:
-            remarks = [ONLY_NO_END]
-        rows.append((output.name, judge(did), did, remarks[0] if remarks else ""))
+            remark = "it never has a value in these tests"
+        if not remark and judge(did) == "PARTLY CHECKED" and FAILED not in did:
+            remark = ONLY_NO_END
+        rows.append((output.name, judge(did), did, remark))
     return rows
+
+
+def reasons(answers):
+    """The remark for one output. If its breaks have different reasons, all of them, each with the names of its breaks.
+
+    If something is not clear, only the reasons for that count. The other remarks say how a test passed.
+    """
+    named = [(how, did, remark) for how, (did, remark) in zip(verilog.BREAKS, answers) if remark]
+    named = [each for each in named if each[1] == UNCLEAR] or named
+    each_one = {}
+    for how, _, remark in named:
+        each_one.setdefault(remark, []).append(how)
+    if len(each_one) < 2:
+        return "".join(each_one)
+    return "; ".join(f"{' and '.join(names)}: {remark}" for remark, names in each_one.items())
+
+
+def about_the_pin(answers, quiet):
+    """The remark for an output with a break that was missed only at the pin. It must be true for all of its breaks.
+
+    quiet: at least one missed break ended in another way than usual. Then a test may look at the pin, and only never finish.
+    """
+    ends = {remark for did, remark in answers if did == PIN}
+    remark = ends.pop() if len(ends) == 1 else (f"{ONLY_PIN}a test fails with one break, and the simulation does not end with "
+                                                "another one")
+    return ("with at least one break, " * any(did not in (PIN, NO_CHANGE) for did, _ in answers) + remark
+            + f". At least once, {NOT_NORMAL}" * quiet)
 
 
 def still_good(runner, seconds):
     """Runs the good design once more, after all breaks. If it fails now, the tests did not fail because of the breaks."""
-    say("The tests noticed something. Now the good design once more, to be sure...")
     again = runner.run("good-again", None, seconds)
     if not again.passed:
         raise NoAnswer("at the end, the tests failed on the good design too. Either they sometimes fail by chance, or "
@@ -400,15 +471,24 @@ def still_good(runner, seconds):
                        "real project. So bugcheck cannot trust its results.\n" + last_lines(again.log))
 
 
+# Without this line Icarus counts the time of the design in whole seconds, if it compiles the design before the test bench
+TIMESCALE = (". This file has no `timescale line. If your tests use Icarus Verilog and your test bench has such a line, copy it "
+             "into this file")
+
+
 def judge(did):
     """The result for one output, from what the tests did with each of its breaks."""
     missed, noticed = PASSED in did, bool({FAILED, NO_END, STUCK} & set(did))
     if missed and noticed:
         return "PARTLY CHECKED"
-    if UNCLEAR in did or not missed and not noticed:
+    if UNCLEAR in did or PIN in did and noticed:  # then a test does look at this pin
         return "CAN'T TELL"
+    if PIN in did:
+        return PIN_WORD
     if missed:
         return "NOT CHECKED"
+    if not noticed:
+        return "CAN'T TELL"
     return "CHECKED?" if NO_END in did else "CHECKED"
 
 
@@ -431,20 +511,29 @@ def report(file, module, rows):
         never = any(set(did) == {NO_CHANGE} for _, _, did, _ in rows)
         lines.append(f'"{NO_CHANGE}" means: in these tests the output has that value all the time anyway'
                      + ", or it never has a value" * never + ".")
+    if any(PIN in did for _, _, did, _ in rows):
+        lines.append(f'"{PIN}" means: the tests still passed while only the pin was wrong, also in a second run alone, and in a third '
+                     "one after bugcheck gave them another random seed.")
+    if pins := [did for _, result, did, _ in rows if result == PIN_WORD]:
+        lines += [f'"{PIN_WORD}" means: {PIN_MEANS}', f"What to do next: {pin_advice(*pins)}"]
+    if advice := seed_advice(*(why for *_, why in rows)):
+        lines.append(f'About "in a third run": {advice}')
     if any(row[1] == "CHECKED?" for row in rows):
         lines.append(f'"CHECKED?" means: {IF_IT_COUNTS}')
     lines.append("")
-    for result in ("NOT CHECKED", "PARTLY CHECKED", "CHECKED", "CHECKED?", "CAN'T TELL"):
+    for result in ("NOT CHECKED", "PARTLY CHECKED", PIN_WORD, "CHECKED", "CHECKED?", "CAN'T TELL"):
         names = [row[0] for row in rows if row[1] == result]
         if names:
             seen = " that bugcheck can see" if module.hidden else ""
             lines.append(f"{result}: {len(names)} of {len(rows)}{seen} ({', '.join(names)})")
+    outputs = [{"name": name, "result": result, "breaks": dict(zip(verilog.BREAKS, did))} for name, result, did, _ in rows]
+    lines += never_moved(outputs) + [RIGHT_VALUE] * needs_a_check(outputs)
     lines += more_outputs(module)
     missed = any(PASSED in did for _, _, did, _ in rows)
-    if missed and not any(FAILED in did for _, _, did, _ in rows):
+    if any({PASSED, PIN} & set(did) for _, _, did, _ in rows) and not any(FAILED in did or shows_a_failure(why) for _, _, did, why in rows):
         lines.append("The table above never says \"failed\". If your tests do check outputs, make sure that the test "
                      "command ends with an error when a test fails.")
-    unclear = module.hidden or any(row[1] in ("CAN'T TELL", "CHECKED?") for row in rows)  # 0 must be true without an "if"
+    unclear = module.hidden or any(row[1] in ("CAN'T TELL", "CHECKED?", PIN_WORD) for row in rows)  # 0 must be true without an "if"
     return "\n".join(lines), SOME_UNCHECKED if missed else NO_ANSWER if unclear else ALL_CHECKED
 
 
@@ -460,7 +549,7 @@ def read_arguments(argv):
         description="Breaks one output of a Verilog design at a time, in three ways, runs your own tests "
                     "on it, and shows which outputs they check. bugcheck itself never changes your project.",
         epilog="Exit code: 0 every break is noticed, 1 the tests missed a break or pass with a deliberate error in the "
-               "file, 2 no reliable answer, 3 bugcheck itself failed, 4 wrong setup, for example no such file.")
+               "file, 2 no reliable answer, or the tests missed only a pin, 3 bugcheck itself failed, 4 wrong setup, for example no such file.")
     parser.add_argument("--project", required=True, metavar="DIR", help="the project folder")
     parser.add_argument("--file", required=True, help="the design file, inside the project")
     parser.add_argument("--test", required=True, metavar="COMMAND",
@@ -469,7 +558,8 @@ def read_arguments(argv):
     parser.add_argument("--used-only", action="store_true",
                         help="only find out if the tests use this file, and do not break any output")
     parser.add_argument("--jobs", type=int, default=2, metavar="N", help="tests to run at the same time (default 2)")
-    parser.add_argument("--seed", type=int, default=1, metavar="N", help="random seed given to cocotb (default 1)")
+    parser.add_argument("--seed", type=int, default=1, metavar="N", help="random seed given to cocotb (default 1). "
+                        "A break that is missed only at the pin also runs once with another random seed")
     parser.add_argument("--minutes", type=float, metavar="N",
                         help="stop everything after this time, without an answer (default: no limit)")
     parser.add_argument("--json", type=Path, metavar="FILE",
@@ -521,7 +611,16 @@ def please_wait(number, _):
 
 
 def clean_up(work):
-    if remove(work):
+    """Removes one of our folders at the very end. Everything is said and saved before, so a short wait here changes no answer.
+
+    A program of the tests that is just ending can write one more file in there. So if something is left, this tries again,
+    for half a second at most.
+    """
+    gone, stop = remove(work), time.monotonic() + 0.5
+    while not gone and not may_have_mount(work) and time.monotonic() + 0.05 <= stop:
+        time.sleep(0.05)
+        gone = remove(work)
+    if gone:
         return
     if may_have_mount(work):
         say(f"bugcheck did not remove its folder {work}. A program in your tests left a mount in there, or bugcheck could "

@@ -302,7 +302,7 @@ class Planter:
         self.first = self.good_records("first", before)
         must_use_file(self.runner, self.text, f"its module {self.module.name}", "started" in control.notes, self.seconds, usual,
                       only_this=True)
-        say("They fail, so they use it. Now a second good run, to compare the records...")
+        say("They fail, as they should: so they use this file. Now a second good run, to compare the records...")
         self.limit = 2 * math.ceil(max(each.end for copies in self.first.values() for each in copies.values()))
         self.good_again("second")
         names = "good", "first", "second"

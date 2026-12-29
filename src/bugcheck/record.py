@@ -24,11 +24,11 @@ from decimal import Decimal
 from pathlib import Path
 
 from bugcheck import verilog
-from bugcheck.cli import (ALL_CHECKED, NO_ANSWER, NoAnswer, NotUsed, check_temporary_folder, clean_up, from_the_start,
+from bugcheck.cli import (ALL_CHECKED, NO_ANSWER, WRONG_SETUP, NoAnswer, NotUsed, check_temporary_folder, clean_up, from_the_start,
                           good_runs, last_lines, more_outputs, must_use_file, on_stop, please_wait, say,
                           still_passed)
 from bugcheck.crash import own_exit_code
-from bugcheck.runner import CopyError, Runner, create, note_start
+from bugcheck.runner import CopyError, LinkError, Runner, create, note_start
 
 UNITS = {0: "s", -3: "ms", -6: "us", -9: "ns", -12: "ps", -15: "fs"}
 
@@ -369,7 +369,7 @@ def record_twice(runner, text, module):
     control, seconds, usual = good_runs(runner, "first", edited("first"), recorded=True)
     must_use_file(runner, text, f"its module {module.name}", "started" in control.notes, seconds, usual)
     first = read_run(runner.folder("first"), simulations)
-    say("They fail, so they use it. Now a second good run, to compare the records...")
+    say("They fail, as they should: so they use this file. Now a second good run, to compare the records...")
     again = runner.run("second", edited("second"), seconds, recorded=True)
     if not again.passed:
         raise NoAnswer(f"the tests passed in the first good run, but not in the second. {NOT_AGAIN}\n" + last_lines(again.log))
@@ -439,6 +439,9 @@ def answer(args, check, not_used):
     except NotUsed:
         say("\n".join([f"bugcheck: {not_used}.", *still_passed(args.file)]))
         return NO_ANSWER
+    except (verilog.WrongModule, LinkError) as error:  # as in cli.py
+        say(f"bugcheck: {error}")
+        return WRONG_SETUP
     except (verilog.VerilogError, NoAnswer, CopyError, OSError) as error:
         say(f"bugcheck: {error}")
         return NO_ANSWER

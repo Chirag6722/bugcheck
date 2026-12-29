@@ -39,7 +39,7 @@ def test_no_false_accusation(check):
 def test_one_released_bit_is_enough(check):
     """The other bit has a value, so a missed "flipped" is not sure either (tests/test_unknown_bits.py)."""
     code, row, text = check(f"{{{DRAIN}, 1'b0}}", then="if (line[1] === 0) $fatal(1);", size="[1:0] ")
-    assert row == ["CAN'T TELL", "can't tell", "can't tell", "passed", NOT_SURE], text
+    assert row == ["CAN'T TELL", "can't tell", "can't tell", "passed", f"flipped: {NOT_SURE}; stuck at 0: {RELEASED}"], text
 
 
 def test_a_vector_that_had_both_values_is_tried(check):

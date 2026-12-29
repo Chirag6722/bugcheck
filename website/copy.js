@@ -9,4 +9,9 @@ for (const box of document.querySelectorAll(".command")) {
     catch { getSelection().selectAllChildren(code); say(document.execCommand("copy") ? "Copied" : "Marked"); }
   });
   box.append(button);
+  // A line breaks only at a space, and not inside "~/result.json". Who types it by hand would put a space there. The text stays the same
+  code.replaceChildren(...code.textContent.split(/(\s+)/).map((part, place) => {
+    if (place % 2) return part;
+    const word = document.createElement("span"); word.textContent = part; return word;
+  }));
 }
