@@ -118,7 +118,7 @@ def test_the_setup_page_fits_the_action():
     table = page.split("| Word | Meaning |")[1].split("\n\n")[0]
     assert set(re.findall(r"^\| (.+?) \|", table, re.M)) == set(github.WORDS.values())
     assert set(re.findall(r"^\| `(\w+)` \|", page, re.M)) == {*wanted, "FULL_COMMIT"}
-    assert "Nobody has tried this on GitHub yet" in page.split("\n## ")[0]
+    assert "We have tried this on GitHub only once" in page.split("\n## ")[0]  # this must be changed when it is not true any more
 
 
 def test_our_own_workflow_can_only_read():

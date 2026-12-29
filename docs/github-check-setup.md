@@ -1,6 +1,6 @@
 # Set up the GitHub check
 
-> **Nobody has tried this on GitHub yet.** We have only tested the program on a laptop.
+> **We have tried this on GitHub only once,** on 29 December 2026: by hand, in our own project, with [our small example](../.github/workflows/bugcheck.yml). The log showed the same results as on a laptop. We have not looked at the summary there yet, and we have not tried the weekly run, a pull request, or a bigger project.
 
 ## What it does
 
