@@ -2,12 +2,12 @@
   "format": "bugcheck result 1",
   "project": {
     "name": "example",
-    "version": "68fecb20cbdb22f9c962506cbdcb982dafb537c2"
+    "version": "067487e09f3ed210becaa154e021f1c09e6eddbb"
   },
   "run": {
-    "date": "2026-12-28",
-    "bugcheck": "68fecb20cbdb22f9c962506cbdcb982dafb537c2",
-    "rules": 3,
+    "date": "2026-12-29",
+    "bugcheck": "067487e09f3ed210becaa154e021f1c09e6eddbb",
+    "rules": 4,
     "seed": 1,
     "source": "saved by bugcheck itself, with --json"
   },

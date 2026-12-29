@@ -123,9 +123,9 @@ cd bugcheck/friend</code></pre></div>
     <pre tabindex="0" aria-label="Everything that bugcheck printed in a real run with the timer"><code id="terminal"><span>$ ./bugcheck --project example --file timer.v --test "iverilog -g2012 -o sim timer.v test.v &amp;&amp; vvp -n sim" --json <i>/tmp/result.json</i></span>
 <span data-step="2">Running the tests on the good design...</span>
 <span data-step="3">They pass (0 s). Now with a deliberate error in timer.v...</span>
-<span data-step="4">They fail, so they use it. Now about 9 copies, each with one output broken in one way...</span>
-<span>  busy stuck at 0: <b>passed</b> (0 s)</span>
+<span data-step="4">They fail, as they should: so they use this file. Now about 9 copies, each with one output broken in one way...</span>
 <span>  busy flipped: <b>passed</b> (0 s)</span>
+<span>  busy stuck at 0: <b>passed</b> (0 s)</span>
 <span>  done flipped: <b class="ok">failed</b> (0 s)</span>
 <span>  busy stuck at 1: <b>passed</b> (0 s)</span>
 <span>  done stuck at 0: <b class="ok">failed</b> (0 s)</span>
@@ -152,7 +152,8 @@ cd bugcheck/friend</code></pre></div>
 <span></span>
 <span><b>NOT CHECKED</b>: 1 of 3 (busy)</span>
 <span><b>PARTLY CHECKED</b>: 1 of 3 (count)</span>
-<span><b class="ok">CHECKED</b>: 1 of 3 (done)</span></code></pre>
+<span><b class="ok">CHECKED</b>: 1 of 3 (done)</span>
+<span>If you add a check, take the right value from the description of the design, and not from the design file. If you copy it from there, the test also accepts the mistakes of the design.</span></code></pre>
     <figcaption>Every line is from a real run. The speed, the colours and the numbers at the side are ours: bugcheck itself prints no colours. The numbers are the steps below.</figcaption>
   </figure>
 </section>

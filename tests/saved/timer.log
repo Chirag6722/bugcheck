@@ -1,8 +1,8 @@
 Running the tests on the good design...
 They pass (0 s). Now with a deliberate error in timer.v...
-They fail, so they use it. Now about 9 copies, each with one output broken in one way...
-  busy stuck at 0: passed (0 s)
+They fail, as they should: so they use this file. Now about 9 copies, each with one output broken in one way...
   busy flipped: passed (0 s)
+  busy stuck at 0: passed (0 s)
   done flipped: failed (0 s)
   busy stuck at 1: passed (0 s)
   done stuck at 0: failed (0 s)
@@ -30,5 +30,6 @@ timer.v, module timer: what do the tests do when an output is broken?
 NOT CHECKED: 1 of 3 (busy)
 PARTLY CHECKED: 1 of 3 (count)
 CHECKED: 1 of 3 (done)
+If you add a check, take the right value from the description of the design, and not from the design file. If you copy it from there, the test also accepts the mistakes of the design.
 exit code 1
 Wrote /tmp/report.html
