@@ -1,0 +1,45 @@
+name: bugcheck said something wrong or unclear
+description: A result that you think is wrong, or words of bugcheck that you did not understand
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Everybody can read what you write here. Please paste no code that you may not share. What bugcheck prints also shows your test command and the names of your files and outputs.
+  - type: textarea
+    id: command
+    attributes:
+      label: The command that you ran
+      description: The whole line that starts bugcheck, with the test command in it
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: said
+    attributes:
+      label: What bugcheck said
+      description: Everything that it printed, or the part of the report that you mean. Please copy the text, because a picture is harder to read
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: unclear
+    attributes:
+      label: What is wrong or unclear about it
+      description: For example what you expected, or the word that you did not understand
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of bugcheck
+      description: The report names it under "Where do these results come from?"
+  - type: input
+    id: simulator
+    attributes:
+      label: Simulator
+      description: For example Icarus Verilog or Verilator, with its version
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: For example Ubuntu with its version, and the version of Python

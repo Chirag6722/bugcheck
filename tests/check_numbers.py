@@ -218,6 +218,7 @@ class Facts:
         icarus, verilator = saved["tools"]["Icarus Verilog"].removesuffix(".0"), saved["tools"]["Verilator"]
         outputs = word(len(timer.outputs))
         not_checked, partly = one(timer.names("NOT CHECKED"), "timer.json, NOT CHECKED"), one(timer.names("PARTLY CHECKED"), "PARTLY CHECKED")
+        checked, missed = one(timer.names("CHECKED"), "CHECKED"), str(len(timer.names("NOT CHECKED")) + len(timer.names("PARTLY CHECKED")))
         counts = [str(len(timer.names(result))) for result in ("NOT CHECKED", "PARTLY CHECKED", "CHECKED")]
         diff, added = changes()
         picture = (ROOT / "website/preview.png").read_bytes()  # a PNG file has its width and height near the beginning
@@ -249,6 +250,10 @@ class Facts:
         # sign ", it is compared with the tags
         self.claims = [
             (README, "**This is an early version, {}.** The [website]", [version], "pyproject.toml"),
+            # The text for everybody who cannot see the moving picture
+            (README, "and prints a table: {} is NOT CHECKED, {} is CHECKED, {} is PARTLY CHECKED.", [not_checked, checked, partly], timer_log),
+            (README, "the report page of that run: {} of {} outputs can be wrong, and the tests still pass.]", [missed, str(len(timer.outputs))],
+             timer_log),
             (README, "It does this in {} ways: every bit {} ({} becomes {}, and {} becomes {}), always {}, and always {}. bugcheck calls the last {} \"{}\" and "
              "\"{}\". If the tests", [word(len(breaks)), breaks[0], "0", "1", "1", "0", breaks[1][-1], breaks[2][-1], word(len(breaks) - 1), *breaks[1:]], parts),
             (README, "You need Linux, Python {} or newer, git", [python], "pyproject.toml"),

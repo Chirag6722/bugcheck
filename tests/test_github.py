@@ -117,9 +117,9 @@ def test_the_setup_page_fits_the_action():
     table = page.split("| Word | Meaning |")[1].split("\n\n")[0]
     assert set(re.findall(r"^\| (.+?) \|", table, re.M)) == set(github.WORDS.values())
     assert set(re.findall(r"^\| `(\w+)` \|", page, re.M)) == {*wanted, "FULL_COMMIT"} - {"comment"}
-    # Until we have tried the comment on GitHub, no page speaks about it, and the input says so
-    assert ACTION.split("\n  comment:\n    description: ")[1].startswith("Not tried on GitHub yet, please leave it out.") and "comment:" not in page
-    assert "We have tried this on GitHub only once" in page.split("\n## ")[0]  # this must be changed when it is not true any more
+    # One page speaks about the comment (docs/github-comment-tried.md). This page does not, and the input says not to use it yet, and why
+    assert ACTION.split("\n  comment:\n    description: ")[1].startswith("Please leave it out for now. ") and "comment:" not in page
+    assert "We have tried this on GitHub only in our own project" in page.split("\n## ")[0]  # this must be changed when it is not true any more
 
 
 def test_our_own_workflow_with_the_real_example(tmp_path):

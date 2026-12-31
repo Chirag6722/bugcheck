@@ -1,5 +1,5 @@
 name: bugcheck comment
-description: Not tried on GitHub yet, please do not use it. Writes a comment, in a workflow that never gets the code of the pull request
+description: Please do not use it yet. Writes a comment, in a workflow that never gets the code of the pull request. Tried on GitHub on one day only, 31 December 2026, in our own project, under one pull request of our own, never from a fork (the full list is in docs/github-comment-tried.md). It does not compare with the base branch, so it can name gaps that are older than the pull request
 runs:
   using: composite
   steps:

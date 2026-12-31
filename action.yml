@@ -14,7 +14,7 @@ inputs:
     description: Stop after this time, without an answer. The job's own timeout-minutes must be longer
     default: "20"
   comment:
-    description: Not tried on GitHub yet, please leave it out. It saves the result, so that a second workflow can write a comment
+    description: Please leave it out for now. It saves the result, so that a second workflow can write a comment. That comment was tried on GitHub on one day only, 31 December 2026, in our own project, under one pull request of our own, never from a fork (the full list is in docs/github-comment-tried.md). It does not compare with the base branch, so it can name gaps that are older than the pull request
     default: "false"
 runs:
   using: composite

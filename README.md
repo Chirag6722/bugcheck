@@ -1,5 +1,7 @@
 # bugcheck
 
+![Moving picture. It begins with a drawing on our website: a bug in a serial receiver makes its letters wrong, and the project's own test still says pass. Then the bugcheck command of this page runs on a small timer and prints a table: busy is NOT CHECKED, done is CHECKED, count is PARTLY CHECKED. It ends with the report page of that run: 2 of 3 outputs can be wrong, and the tests still pass.](docs/bugcheck.gif)
+
 **This is an early version, 0.2.** The [website](https://chirag6722.github.io/bugcheck/) shows in pictures what bugcheck does.
 
 bugcheck shows which outputs of a Verilog design your tests do not check.
@@ -82,6 +84,8 @@ Go to your project folder, and type the path to bugcheck. If you typed `git clon
 | `CAN'T TELL` | There is no reliable answer. The reason is next to it. |
 
 If the tests still pass with a deliberate error in the design file, it says `NOT USED BY THIS TEST`.
+
+**Did bugcheck say something wrong or unclear?** Please [tell us with this form](https://github.com/Chirag6722/bugcheck/issues/new?template=wrong-or-unclear.yml). You need an account on GitHub for it, and everybody can read what you write there.
 
 ## The most important limits
 

@@ -100,3 +100,33 @@ def test_if_it_cannot_be_saved_there_is_still_a_summary(project, place):  # noqa
     code, page, log = check(project, more=more, comment="true")
     assert code == 0 and log.count(NOT_SAVED) == 1 and not (project / "bugcheck-result").exists()
     assert page.startswith("## bugcheck: 1 noticed, 1 partly noticed, 1 not noticed\n")
+
+
+TRIED = ROOT / "docs" / "github-comment-tried.md"
+HOW_FAR = ("ried on GitHub on one day only, 31 December 2026, in our own project, under one pull request of our own, never from a fork "
+           "(the full list is in docs/github-comment-tried.md). It does not compare with the base branch, so it can name gaps that are older "
+           "than the pull request")
+
+
+def test_both_actions_say_what_was_tried_and_what_not():
+    """Until the first try on GitHub, on 31 December 2026, both began with "Not tried on GitHub yet". Now they say how far that try went.
+    To change when more has been tried, or when the comment compares with the base branch."""
+    first, = re.findall(r"^  comment:\n    description: (.*)$", ACTION, re.M)
+    second, = re.findall(r"^description: (.*)$", ACTION_B, re.M)
+    assert first == "Please leave it out for now. It saves the result, so that a second workflow can write a comment. That comment was t" + HOW_FAR
+    assert second == "Please do not use it yet. Writes a comment, in a workflow that never gets the code of the pull request. T" + HOW_FAR
+    for each in first, second:  # so that each stays one plain text for YAML
+        assert ": " not in each and " #" not in each and each[0].isalpha()
+
+
+def test_the_page_about_the_try_is_there():
+    """Both actions name this page. What it says that the comment writes about itself must be a sentence of the program."""
+    page = TRIED.read_text(encoding="utf-8")
+    title = "# The comment under a pull request: what we have tried on GitHub, and what not\n\n"
+    assert page.startswith(title + "**Please do not use the comment yet.** ")
+    assert re.findall(r"^## (.*)$", page, re.M) == ["What we tried, on 31 December 2026", "What we have not tried", "What we know is not right"]
+    assert re.findall(r"^\| (\d) \|", page, re.M) == list("123456")
+    said, = re.findall(r'It says so itself: "(.*)"$', page, re.M)
+    assert f'["{said}"]' in (ROOT / "src" / "bugcheck" / "comment.py").read_text(encoding="utf-8")
+    links = re.findall(r"\]\((?!https://)([^)#]+)", page)
+    assert links and all((TRIED.parent / name).is_file() for name in links)

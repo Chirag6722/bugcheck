@@ -1,6 +1,6 @@
 # Set up the GitHub check
 
-> **We have tried this on GitHub only once,** on 29 December 2026: by hand, in our own project, with [our small example](../.github/workflows/bugcheck.yml). The log showed the same results as on a laptop. We have not looked at the summary there yet, and we have not tried the weekly run, a pull request, or a bigger project.
+> **We have tried this on GitHub only in our own project,** with [our small example](../.github/workflows/bugcheck.yml): by hand on 29 December 2026, and for one pull request of our own on 31 December 2026. The logs showed the same results as on a laptop. We have not looked at the summary there yet. We have not tried the weekly run, a pull request from a fork, a run that waits for an approval, or a bigger project.
 
 ## What it does
 
