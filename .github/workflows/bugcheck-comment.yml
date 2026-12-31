@@ -1,0 +1,21 @@
+# Writes one comment under a pull request, after the workflow "bugcheck" has ended.
+# This file may write. So it must never get the code of the pull request: no checkout, no tests, no other step.
+# GitHub takes this file always from the main branch, so a pull request cannot change it.
+name: bugcheck comment
+on:
+  workflow_run:
+    workflows: [bugcheck]
+    types: [completed]
+permissions:
+  actions: read
+  pull-requests: write
+concurrency:
+  group: bugcheck-comment-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+  queue: max
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: Chirag6722/bugcheck/comment@6b3c97438ad551b958ad2977b2c98dd22b571eca

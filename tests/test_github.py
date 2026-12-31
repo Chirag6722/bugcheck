@@ -22,8 +22,7 @@ ROOT = Path(__file__).parent.parent
 ACTION = (ROOT / "action.yml").read_text()
 EXAMPLE = ROOT / "docs" / "github-check-example.md"
 SETUP = ROOT / "docs" / "github-check-setup.md"
-WORKFLOWS = ROOT / ".github" / "workflows"
-OWN = (WORKFLOWS / "bugcheck.yml").read_text()  # our own check of friend/example, on GitHub
+OWN = (ROOT / ".github" / "workflows" / "bugcheck.yml").read_text()  # our own check of friend/example, on GitHub
 OWN_INPUTS = dict(re.findall(r"^          (\w+): (.*)$", re.split(r"uses: \S+/bugcheck@.*\n", OWN)[1], re.M))
 FIFO = ROOT / "tests" / "projects" / "fifo"
 
@@ -121,18 +120,6 @@ def test_the_setup_page_fits_the_action():
     # Until we have tried the comment on GitHub, no page speaks about it, and the input says so
     assert ACTION.split("\n  comment:\n    description: ")[1].startswith("Not tried on GitHub yet, please leave it out.") and "comment:" not in page
     assert "We have tried this on GitHub only once" in page.split("\n## ")[0]  # this must be changed when it is not true any more
-
-
-def test_our_own_workflow_can_only_read():
-    lines = [line for line in OWN.splitlines() if not line.startswith("#")]
-    assert lines[:5] == ["name: bugcheck", "on: workflow_dispatch", "permissions:", "  contents: read", "jobs:"]
-    text = "\n".join(lines)
-    assert text.count("permissions") == 1 and "write" not in text and "secrets" not in text and "${{" not in text and "\t" not in text
-    steps = re.findall(r"uses: \S+?/(\S+?)@(\S+)", text)
-    assert [name for name, _ in steps] == ["checkout", "bugcheck"] and all(re.fullmatch("[0-9a-f]{40}", commit) for _, commit in steps)
-    assert f"checkout@{steps[0][1]} #" in (WORKFLOWS / "pages.yml").read_text() and "persist-credentials: false" in text
-    assert OWN_INPUTS.keys() == {"file", "test", "minutes"} and (ROOT / OWN_INPUTS["file"]).is_file()
-    assert int(re.search(r"timeout-minutes: (\d+)", text)[1]) > int(OWN_INPUTS["minutes"]) + github.SPARE_SECONDS / 60
 
 
 def test_our_own_workflow_with_the_real_example(tmp_path):

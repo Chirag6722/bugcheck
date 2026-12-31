@@ -1,10 +1,15 @@
-# bugcheck checks its own small example, with the same step that everybody can use (docs/github-check-setup.md).
-# It starts only by hand: Actions, "bugcheck", "Run workflow". The test of this example is weak on purpose,
-# so the right result is known: "busy" is not noticed, "count" only partly, and "done" is noticed.
+# bugcheck checks its own small example under each pull request. The test of this example is weak on purpose.
+# This file may only read, because it runs the code of the pull request. bugcheck-comment.yml writes the comment.
 name: bugcheck
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["friend/example/**", ".github/workflows/bugcheck.yml"]
 permissions:
   contents: read
+concurrency:
+  group: bugcheck-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   information-only-always-green:
     runs-on: ubuntu-24.04
@@ -14,8 +19,9 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y iverilog
-      - uses: Chirag6722/bugcheck@05cc5520d92da9f23f7fd6c2577427de0371e472 # 0.2.0
+      - uses: Chirag6722/bugcheck@6b3c97438ad551b958ad2977b2c98dd22b571eca
         with:
           file: friend/example/timer.v
           test: cd friend/example && iverilog -g2012 -o sim timer.v test.v && vvp -n sim
           minutes: 5
+          comment: true

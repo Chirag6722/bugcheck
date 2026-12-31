@@ -1,0 +1,20 @@
+# For one run only: does GitHub really ignore a command that a test prints?
+# Expected: green, and exactly one mark on the page, the yellow one of the last step.
+name: printed commands
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  printed-commands:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: Chirag6722/bugcheck@05cc5520d92da9f23f7fd6c2577427de0371e472 # 0.2.0
+        with:
+          file: friend/example/timer.v
+          test: echo "::error::this must not become a mark" && false
+          minutes: 5
+      - run: echo "    ::warning::control, this must become a mark"
