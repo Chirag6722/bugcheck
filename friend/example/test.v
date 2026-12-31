@@ -1,4 +1,4 @@
-// A test for timer.v that is too weak. bugcheck shows what it does not check.
+// The same test, with a check for "busy" and a better one for "count".
 
 `timescale 1ns/1ps
 
@@ -19,13 +19,12 @@ initial begin
     for (i = 0; i < 20; i = i + 1) begin
         @(negedge clk);
         if (done) pulses = pulses + 1;
+        if (busy !== (i < 9)) $fatal(1, "busy is wrong");
+        if (count !== (i < 9 ? i + 1 : 10)) $fatal(1, "count is wrong");
     end
     if (pulses != 1) $fatal(1, "done must be 1 for exactly one clock");
-    if (count == 0) $fatal(1, "the timer did not count");
     $display("all good");
     $finish;
 end
 
 endmodule
-// A first try of the comment under a pull request.
-// A second line for the same try.
